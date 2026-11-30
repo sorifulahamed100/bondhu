@@ -133,6 +133,12 @@ function moneySummary(period, biz) {
 
 // ---- web search (free: DuckDuckGo through r.jina.ai reader) ----
 async function webSearch(q, n = 6) {
+  const out = await ddg(q, n);
+  if (out.length || !/[\u0980-\u09FF]/.test(q)) return out;
+  try { const en = (await gemText("Translate this web search query to short English. Reply with the query only: " + q, { temperature: 0 })).trim().split("\n")[0].slice(0, 120); if (en) return await ddg(en, n); } catch {}
+  return out;
+}
+async function ddg(q, n) {
   const r = await fetch("https://r.jina.ai/https://html.duckduckgo.com/html/?q=" + encodeURIComponent(q), { headers: { Accept: "text/plain" } });
   if (!r.ok) throw new Error("search " + r.status);
   const md = await r.text(); const out = []; const seen = new Set();
