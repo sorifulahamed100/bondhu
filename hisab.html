@@ -79,6 +79,11 @@ details summary{cursor:pointer;font-weight:600}
 .pv{position:fixed;inset:0;background:rgba(10,8,15,.92);z-index:50;overflow:auto;padding:calc(env(safe-area-inset-top) + 12px) 16px 30px}
 .pv img{width:100%;max-width:680px;display:block;margin:10px auto;border-radius:12px}
 .pv .wrap>div{max-width:680px;margin:0 auto}
+.due{border-bottom:1px solid var(--line);padding:4px 0}.due:last-child{border-bottom:0}
+.due summary{display:flex;align-items:center;gap:10px;list-style:none;padding:8px 0}.due summary::-webkit-details-marker{display:none}
+.due summary .grow{flex:1;min-width:0;overflow-wrap:anywhere}.due .sub{color:var(--muted);font-size:13px}.due summary .amt{color:#ffc56b}
+.due .pay{display:grid;grid-template-columns:1fr auto auto;gap:6px;margin:6px 0 10px}.due .pay .btn{margin:0;width:auto;padding:9px 12px;font-size:14px}
+.chk{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--muted);margin-top:8px}.chk input{width:18px;height:18px}
 </style>
 </head>
 <body>
@@ -88,6 +93,7 @@ details summary{cursor:pointer;font-weight:600}
 <div class="tabs" id="tabs">
   <button class="tab on" data-t="home">🏠 সারাংশ</button>
   <button class="tab" data-t="money">💰 আয়-ব্যয়</button>
+  <button class="tab" data-t="dues">💳 বাকি</button>
   <button class="tab" data-t="biz">🏪 ব্যবসা</button>
   <button class="tab" data-t="invest">📈 বিনিয়োগ</button>
   <button class="tab" data-t="reports">🔬 রিসার্চ</button>
@@ -101,14 +107,14 @@ details summary{cursor:pointer;font-weight:600}
 <input type="file" id="photoIn" accept="image/*" multiple hidden>
 <div class="pv" id="pv" hidden></div>
 
-<script src="data.js?v=3"></script>
+<script src="data.js?v=4"></script>
 <script>
 "use strict";
 const $ = (s) => document.querySelector(s);
 const esc = (t) => String(t ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const V = () => BD.V;
 const d10 = (ts) => new Date(ts).toLocaleDateString("en-GB", { timeZone: "Asia/Dhaka", day: "2-digit", month: "short", year: "numeric" });
-let scan = null; // {busy, msg, photos:[{id,url}], items:[], biz}
+let scan = null; // {busy, msg, photos:[{id,url}], items:[], dues:[], biz}
 let tab = "home", period = "month", openReport = null;
 
 function remove(arrName, id) { const a = V()[arrName]; const i = a.findIndex(x => x.id === id); if (i >= 0) { a.splice(i, 1); V().removed.push(id); BD.save(); render(); } }
@@ -148,6 +154,7 @@ const VIEWS = {
     <div class="card"><h3>⚡ দ্রুত খরচ লেখো</h3><div class="quick"><input id="qa" inputmode="decimal" placeholder="টাকা"><input id="qc" placeholder="কীসে (বাজার, ভাড়া…)"><button class="btn" id="qadd">যোগ</button></div><label for="photoIn" class="photo-btn">📷 খাতা বা bKash/ব্যাংকের ছবি দাও</label><div class="msg" id="qmsg"></div></div>
     <div class="card"><div class="ch"><h3>📝 আজকের কাজ (${open.length})</h3>${more("tasks")}</div><ul class="list">${open.slice().reverse().slice(0, 5).map(x => `<li><input type="checkbox" style="width:20px;height:20px" data-done="${x.id}"><div class="grow">${esc(x.t)}<div class="sub">${x.due ? "⏰ " + esc(x.due) : ""}${x.biz ? " · " + esc(x.biz) : ""}</div></div></li>`).join("") || '<li class="empty">কোনো কাজ বাকি নেই 🎉</li>'}</ul></div>
     <div class="card"><div class="ch"><h3>🏪 ব্যবসা</h3>${more("biz")}</div>${biz.length ? `<div class="mini">${biz.map(n => { const s = BD.moneySummary("month", n); return `<div class="stat" data-go="biz"><small>${esc(n)}</small><b class="${s.net >= 0 ? "inc" : "exp"}">${s.net >= 0 ? "+" : "−"}${BD.tk(Math.abs(s.net))}</b><small>এই মাসে লাভ</small></div>`; }).join("")}</div>` : '<div class="empty">মায়াকে তোমার ব্যবসার কথা বলো, এখানে দেখা যাবে।</div>'}</div>
+    ${(() => { const D = BD.dueSummary(); return `<div class="card"><div class="ch"><h3>💳 বাকি পাওনা</h3>${more("dues")}</div>${D.open.length ? `<div class="stats" style="grid-template-columns:1fr 1fr;margin-bottom:6px"><div class="stat"><small>মোট পাওনা</small><b style="color:#ffc56b">${BD.tk(D.total)}</b></div><div class="stat"><small>কতজনের কাছে</small><b>${D.open.length} জন</b></div></div><ul class="list">${D.open.slice(0, 4).map(o => `<li data-go="dues" style="cursor:pointer"><div class="grow">${esc(o.name)}<div class="sub">শেষ: ${d10(o.last)}</div></div><span class="amt" style="color:#ffc56b">${BD.tk(o.bal)}</span></li>`).join("")}</ul>` : '<div class="empty">কারো কাছে বাকি নেই 🎉</div>'}</div>`; })()}
     <div class="mini" style="margin-bottom:12px">
       <div class="stat" data-go="invest"><small>📈 বিনিয়োগ</small><b>${BD.tk(cur)}</b><small>${V().invest.length ? (cur >= tot ? "লাভ +" : "ক্ষতি −") + BD.tk(Math.abs(cur - tot)) : "এখনো নেই"}</small></div>
       <div class="stat" data-go="lang"><small>🎓 ভাষা ক্লাস</small><b>${cls ? "⏰ " + esc(cls.time) : "সময় ঠিক নেই"}</b><small>ইংরেজি: ${esc((L.en || {}).level || "শুরু")} · চাইনিজ: ${esc((L.zh || {}).level || "শুরু")}</small></div>
@@ -170,6 +177,24 @@ const VIEWS = {
       <button class="btn" id="madd">যোগ করো</button></div>
     ${photoGallery()}
     <div class="card"><h3>লেনদেন (${s.rows.length})</h3><ul class="list">${s.rows.slice().reverse().slice(0, 200).map(x => `<li><div class="grow">${esc(x.cat || (x.kind === "income" ? "আয়" : "খরচ"))}${x.biz ? ` <span class="tag">${esc(x.biz)}</span>` : ""}<div class="sub">${d10(x.date)}${x.note ? " · " + esc(x.note) : ""}</div></div><span class="amt ${x.kind === "income" ? "inc" : "exp"}">${x.kind === "income" ? "+" : "−"}${BD.tk(x.amount)}</span>${x.photo ? `<button class="x" data-pv="${x.photo}" title="ছবি">📷</button>` : ""}<button class="x" data-del="money:${x.id}">✕</button></li>`).join("") || '<li class="empty">কিছু নেই। মায়া/রাফিকে বললেই লিখে রাখবে, যেমন "আজ ৩০০ টাকা রিকশা ভাড়া দিলাম"।</li>'}</ul></div>`;
+  },
+  dues() {
+    const D = BD.dueSummary(); const names = [...D.open, ...D.done].map(o => `<option value="${esc(o.name)}">`).join("");
+    const mon = V().dues.filter(x => x.kind === "paid" && x.date >= BD.range("month")[0]).reduce((t, x) => t + x.amount, 0);
+    const bizOpts = Object.keys(V().biz).map(n => `<option>${esc(n)}</option>`).join("");
+    const lineLi = (x) => `<li><div class="grow">${x.kind === "paid" ? "✅ টাকা পেলাম" : "🧾 বাকি"}${x.note ? " · " + esc(x.note) : ""}<div class="sub">${d10(x.date)}</div></div><span class="amt ${x.kind === "paid" ? "inc" : ""}">${x.kind === "paid" ? "−" : "+"}${BD.tk(x.amount)}</span>${x.photo ? `<button class="x" data-pv="${x.photo}">📷</button>` : ""}<button class="x" data-del="dues:${x.id}">✕</button></li>`;
+    const person = (o) => `<details class="due"><summary><div class="grow"><b>${esc(o.name)}</b><div class="sub">মোট ${BD.tk(o.due)} · পেয়েছি ${BD.tk(o.paid)} · শেষ ${d10(o.last)}</div></div><span class="amt">${o.bal > 0.5 ? BD.tk(o.bal) : "✓ শোধ"}</span></summary>
+      ${o.bal > 0.5 ? `<div class="pay"><input inputmode="decimal" placeholder="কত পেলে?" data-payamt="${esc(o.key)}"><button class="btn sec" data-pay="${esc(o.key)}">টাকা পেলাম</button><button class="btn" data-payall="${esc(o.key)}">পুরো শোধ</button></div>` : ""}
+      <ul class="list">${o.lines.slice().sort((a, b) => b.date - a.date).map(lineLi).join("")}</ul></details>`;
+    return `<div class="stats"><div class="stat"><small>মোট পাওনা</small><b style="color:#ffc56b">${BD.tk(D.total)}</b></div><div class="stat"><small>কতজনের কাছে</small><b>${D.open.length} জন</b></div><div class="stat"><small>এই মাসে আদায়</small><b class="inc">${BD.tk(mon)}</b></div></div>
+    <div class="card"><h3>যাদের কাছে বাকি (${D.open.length})</h3>${D.open.map(person).join("") || '<div class="empty">কারো কাছে বাকি নেই 🎉 খাতার ছবি দিলে বা মায়াকে বললে এখানে উঠবে।</div>'}</div>
+    <div class="card"><h3>নতুন লিখো</h3>
+      <div class="row"><select id="dk"><option value="due">🧾 নতুন বাকি</option><option value="paid">✅ টাকা পেলাম</option></select><input id="da" inputmode="decimal" placeholder="টাকা"></div>
+      <div class="row"><input id="dn" list="dnames" placeholder="কার কাছে (নাম)"><input id="dd" type="date"></div><datalist id="dnames">${names}</datalist>
+      <div class="row"><input id="dnote" placeholder="কীসের জন্য (অর্ডার, কাজ…)"><select id="db"><option value="">ব্যবসা বেছে নাও</option>${bizOpts}</select></div>
+      <label class="chk"><input type="checkbox" id="dinc" checked> টাকা পেলে আয়ের হিসাবেও তুলে দাও</label>
+      <button class="btn" id="dadd">যোগ করো</button></div>
+    ${D.done.length ? `<div class="card"><details><summary>✓ শোধ হয়ে গেছে (${D.done.length})</summary>${D.done.map(person).join("")}</details></div>` : ""}`;
   },
   biz() {
     const names = Object.keys(V().biz);
@@ -226,11 +251,11 @@ const VIEWS = {
 function scanCard() {
   if (!scan) return `<div class="card"><h3>📷 ছবি থেকে হিসাব</h3><p style="margin:0;font-size:14px;color:var(--muted);line-height:1.6">দিনশেষে খাতার পাতার ছবি, বা bKash, Nagad, ব্যাংকে টাকা পাঠানোর স্ক্রিনশট দাও। আমি পড়ে আয়-খরচ বের করবো, তুমি দেখে ঠিক করে "হিসাবে তোলো" চাপবে। ছবিগুলোও সেভ থাকবে।</p><label for="photoIn" class="photo-btn">📷 ছবি দাও (একসাথে কয়েকটাও দেওয়া যায়)</label></div>`;
   const bizOpts = Object.keys(V().biz).map(n => `<option ${scan.biz === n ? "selected" : ""}>${esc(n)}</option>`).join("");
-  const n = scan.items.filter(x => x.on).length;
+  const n = scan.items.filter(x => x.on).length + scan.dues.filter(x => x.on).length;
   return `<div class="card"><h3>📷 ছবি থেকে পাওয়া হিসাব</h3>
     ${scan.photos.length ? `<div class="thumbs" style="grid-template-columns:repeat(4,1fr);margin-bottom:8px">${scan.photos.map(p => `<button data-pv="${p.id}"><img src="${p.url}" alt=""></button>`).join("")}</div>` : ""}
     ${scan.busy ? `<div class="msg">⏳ ${esc(scan.msg)}</div>` : scan.msg ? `<div class="msg">${esc(scan.msg)}</div>` : ""}
-    ${scan.items.length ? `<div>${scan.items.map((x, i) => `<div class="scan-row">
+    ${scan.items.length || scan.dues.length ? `<div>${scan.items.map((x, i) => `<div class="scan-row">
       <input type="checkbox" style="width:20px;height:20px" data-si="${i}" data-f="on" ${x.on ? "checked" : ""}>
       <select data-si="${i}" data-f="kind"><option value="expense" ${x.kind === "expense" ? "selected" : ""}>খরচ</option><option value="income" ${x.kind === "income" ? "selected" : ""}>আয়</option></select>
       <input data-si="${i}" data-f="amount" inputmode="decimal" value="${esc(x.amount)}">
@@ -238,9 +263,15 @@ function scanCard() {
       ${x.note ? `<div class="full" style="display:block;font-size:13px;color:var(--muted)">${esc(x.note)}</div>` : ""}
       ${x.dup ? `<div class="warn">⚠️ এই লেনদেন আগেই হিসাবে আছে মনে হচ্ছে</div>` : !x.sure ? `<div class="warn">⚠️ লেখাটা পরিষ্কার না, টাকার অঙ্কটা একবার মিলিয়ে নাও</div>` : ""}
     </div>`).join("")}</div>
+    ${scan.dues.length ? `<h3 style="margin:14px 0 4px">💳 বাকির তালিকায় যাবে</h3><div>${scan.dues.map((x, i) => `<div class="scan-row">
+      <input type="checkbox" style="width:20px;height:20px" data-di="${i}" data-f="on" ${x.on ? "checked" : ""}>
+      <input data-di="${i}" data-f="amount" inputmode="decimal" value="${esc(x.amount)}">
+      <input data-di="${i}" data-f="name" value="${esc(x.name)}">
+      ${x.note ? `<div class="full" style="display:block;font-size:13px;color:var(--muted)">${esc(x.note)}</div>` : ""}
+      ${!x.sure ? `<div class="warn">⚠️ লেখাটা পরিষ্কার না, মিলিয়ে নাও</div>` : ""}</div>`).join("")}</div>` : ""}
     <div class="row"><select id="sbiz"><option value="">ব্যক্তিগত (ব্যবসা নয়)</option>${bizOpts}</select><label for="photoIn" class="photo-btn sm">📷 আরও ছবি</label></div>
     <button class="btn" id="sadd" ${n && !scan.busy ? "" : "disabled"}>✓ হিসাবে তোলো (${n}টা)</button>` : ""}
-    <button class="btn sec" id="scancel">${scan.items.length ? "বাতিল" : "বন্ধ করো"}</button></div>`;
+    <button class="btn sec" id="scancel">${scan.items.length || scan.dues.length ? "বাতিল" : "বন্ধ করো"}</button></div>`;
 }
 function photoGallery() {
   const P = V().photos.slice().reverse();
@@ -260,7 +291,7 @@ async function openPhoto(id) {
   const rows = V().money.filter(m => m.photo === id);
   const pv = $("#pv"); pv.hidden = false;
   pv.innerHTML = `<div class="wrap"><div><button class="chip" id="pvx">✕ বন্ধ</button> <button class="chip" id="pvre">🔄 আবার পড়ো</button> <button class="chip" id="pvdel" style="color:var(--bad)">🗑 ছবি মুছো</button>
-    <div class="card" style="margin-top:10px"><h3>এই ছবি থেকে তোলা হিসাব (${rows.length})</h3><ul class="list">${rows.map(x => `<li><div class="grow">${esc(x.cat || "")}<div class="sub">${d10(x.date)}${x.note ? " · " + esc(x.note) : ""}</div></div><span class="amt ${x.kind === "income" ? "inc" : "exp"}">${x.kind === "income" ? "+" : "−"}${BD.tk(x.amount)}</span></li>`).join("") || '<li class="empty">এখনো কিছু তোলা হয়নি</li>'}</ul></div>
+    <div class="card" style="margin-top:10px"><h3>এই ছবি থেকে তোলা হিসাব (${rows.length})</h3><ul class="list">${V().dues.filter(d => d.photo === id).map(x => `<li><div class="grow">💳 ${esc(x.name)} বাকি<div class="sub">${esc(x.note || "")}</div></div><span class="amt" style="color:#ffc56b">${BD.tk(x.amount)}</span></li>`).join("")}${rows.map(x => `<li><div class="grow">${esc(x.cat || "")}<div class="sub">${d10(x.date)}${x.note ? " · " + esc(x.note) : ""}</div></div><span class="amt ${x.kind === "income" ? "inc" : "exp"}">${x.kind === "income" ? "+" : "−"}${BD.tk(x.amount)}</span></li>`).join("") || '<li class="empty">এখনো কিছু তোলা হয়নি</li>'}</ul></div>
     <img id="pvimg" alt="ছবি"></div></div>`;
   const u = await photoURL(id); if (u) $("#pvimg").src = u; else $("#pvimg").alt = "ছবিটা এই ফোনে নেই, Google যুক্ত করলে Drive থেকে আসবে";
   $("#pvx").onclick = () => { pv.hidden = true; pv.innerHTML = ""; };
@@ -268,7 +299,7 @@ async function openPhoto(id) {
   $("#pvre").onclick = async () => { pv.hidden = true; const b = await BD.photoBlob(p); if (!b) return alert("ছবিটা পাওয়া যাচ্ছে না"); tab = "money"; scanPhotos([{ photo: p, blob: b, url: await photoURL(id) }]); };
 }
 async function scanPhotos(list) {
-  if (!scan) scan = { busy: false, msg: "", photos: [], items: [], biz: "" };
+  if (!scan) scan = { busy: false, msg: "", photos: [], items: [], dues: [], biz: "" };
   scan.busy = true; render(); scrollTo(0, 0);
   for (let k = 0; k < list.length; k++) {
     const { photo, blob, url } = list[k];
@@ -277,17 +308,19 @@ async function scanPhotos(list) {
     try {
       const r = await BD.scanMoney(blob);
       photo.source = r.source; BD.save(true);
-      r.items.forEach(x => scan.items.push({ ...x, on: !x.dup, photo: photo.id, date: x.date || new Date(photo.date).toLocaleDateString("en-CA", { timeZone: "Asia/Dhaka" }) }));
+      const pd = new Date(photo.date).toLocaleDateString("en-CA", { timeZone: "Asia/Dhaka" });
+      r.items.forEach(x => scan.items.push({ ...x, on: !x.dup, photo: photo.id, date: x.date || pd }));
+      (r.dues || []).forEach(x => scan.dues.push({ ...x, on: true, photo: photo.id, date: x.date || pd }));
     } catch (e) { scan.err = e.message === "QUOTA" ? "আজকের ফ্রি সীমা শেষ, ছবিটা সেভ আছে, পরে 🔄 আবার পড়ো চাপো।" : e.message === "NOKEY" ? "Gemini key নেই। বন্ধু অ্যাপে key সেট করো।" : "একটা ছবি পড়তে সমস্যা হলো: " + e.message; }
   }
   scan.busy = false;
-  scan.msg = scan.err || (scan.items.length ? `${scan.items.length}টা লেনদেন পেলাম। মিলিয়ে দেখে ঠিক করো, তারপর "হিসাবে তোলো" চাপো।` : "ছবিতে টাকার কোনো হিসাব খুঁজে পেলাম না।");
+  scan.msg = scan.err || (scan.items.length || scan.dues.length ? `${scan.items.length}টা লেনদেন${scan.dues.length ? ` আর ${scan.dues.length}টা বাকি` : ""} পেলাম। মিলিয়ে দেখে ঠিক করো, তারপর "হিসাবে তোলো" চাপো।` : "ছবিতে টাকার কোনো হিসাব খুঁজে পেলাম না।");
   scan.err = ""; render();
 }
 $("#photoIn").onchange = async (e) => {
   const files = [...e.target.files]; e.target.value = ""; if (!files.length) return;
   tab = "money"; openReport = null;
-  if (!scan) scan = { busy: true, msg: "ছবি সেভ করছি…", photos: [], items: [], biz: "" };
+  if (!scan) scan = { busy: true, msg: "ছবি সেভ করছি…", photos: [], items: [], dues: [], biz: "" };
   scan.busy = true; scan.msg = "ছবি সেভ করছি…"; render();
   const list = [];
   for (const f of files) { try { const { photo, blob } = await BD.addPhoto(f); list.push({ photo, blob, url: urlCache[photo.id] = URL.createObjectURL(blob) }); } catch { scan.err = "একটা ছবি খোলা গেল না।"; } }
@@ -314,13 +347,20 @@ function bind() {
   on("#qadd", () => { const a = BD.num($("#qa").value); if (!(a > 0)) return $("#qa").focus(); V().money.push({ id: BD.uid(), ts: Date.now(), date: Date.now(), kind: "expense", amount: a, cat: $("#qc").value.trim(), note: "", biz: "" }); BD.save(); render(); $("#qmsg").textContent = "✓ " + BD.tk(a) + " খরচ লেখা হলো"; });
   document.querySelectorAll("[data-pv]").forEach(b => b.onclick = () => openPhoto(b.dataset.pv));
   document.querySelectorAll("[data-si]").forEach(el => el.onchange = () => { const x = scan.items[+el.dataset.si], f = el.dataset.f; x[f] = f === "on" ? el.checked : el.value; if (f === "on") render(); });
+  document.querySelectorAll("[data-di]").forEach(el => el.onchange = () => { const x = scan.dues[+el.dataset.di], f = el.dataset.f; x[f] = f === "on" ? el.checked : el.value; if (f === "on") render(); });
+  const payKey = (k) => BD.dueSummary().open.find(o => o.key === k);
+  document.querySelectorAll("[data-pay]").forEach(b => b.onclick = () => { const o = payKey(b.dataset.pay); const a = BD.num(document.querySelector(`[data-payamt="${CSS.escape(b.dataset.pay)}"]`).value); if (!o || !(a > 0)) return; BD.addDue({ name: o.name, amount: a, kind: "paid", income: true }); render(); });
+  document.querySelectorAll("[data-payall]").forEach(b => b.onclick = () => { const o = payKey(b.dataset.payall); if (!o || !confirm(`${o.name} পুরো ${BD.tk(o.bal)} শোধ করেছে?`)) return; BD.addDue({ name: o.name, amount: o.bal, kind: "paid", note: "পুরো শোধ", income: true }); render(); });
+  on("#dadd", () => { const x = BD.addDue({ name: $("#dn").value, amount: $("#da").value, kind: $("#dk").value, note: $("#dnote").value.trim(), biz: $("#db").value, date: $("#dd").value, income: $("#dinc").checked }); if (!x) return alert("নাম আর টাকা দুটোই লাগবে"); render(); });
   const sb = $("#sbiz"); if (sb) sb.onchange = () => { scan.biz = sb.value; };
   on("#scancel", () => { if (scan.items.length && !confirm("পাওয়া হিসাবগুলো বাদ দেবো? (ছবি সেভ থাকবে)")) return; scan = null; render(); });
   on("#sadd", () => {
     const add = scan.items.filter(x => x.on && BD.num(x.amount) > 0); const cnt = {};
     for (const x of add) { V().money.push({ id: BD.uid(), ts: Date.now(), date: x.date ? BD.dateOf(x.date) : Date.now(), kind: x.kind, amount: BD.num(x.amount), cat: String(x.cat || "").trim(), note: x.note || "", biz: scan.biz || "", photo: x.photo, ref: x.ref || "" }); cnt[x.photo] = (cnt[x.photo] || 0) + 1; }
+    const dadd = scan.dues.filter(x => x.on && BD.num(x.amount) > 0);
+    for (const x of dadd) { BD.addDue({ name: x.name, amount: x.amount, kind: "due", note: x.note, biz: scan.biz || "", date: x.date, photo: x.photo }); cnt[x.photo] = (cnt[x.photo] || 0) + 1; }
     V().photos.forEach(p => { if (cnt[p.id]) { p.count = (p.count || 0) + cnt[p.id]; p.ts = Date.now(); } });
-    BD.save(); scan = null; render(); const m = document.createElement("div"); m.className = "card"; m.style.borderColor = "var(--ok)"; m.textContent = `✓ ${add.length}টা লেনদেন হিসাবে উঠলো`; $("#view").prepend(m);
+    BD.save(); scan = null; render(); const m = document.createElement("div"); m.className = "card"; m.style.borderColor = "var(--ok)"; m.textContent = `✓ ${add.length}টা লেনদেন${dadd.length ? ` আর ${dadd.length}টা বাকি` : ""} হিসাবে উঠলো`; $("#view").prepend(m);
   });
   fillThumbs();
   on("#rback", () => { location.hash = ""; openReport = null; render(); });
