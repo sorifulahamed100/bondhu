@@ -6,14 +6,14 @@ const VKEY = "bondhu_vault";
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const now = () => Date.now();
 const LANGS = { en: "ইংরেজি", zh: "চাইনিজ" };
-const empty = () => ({ v: 1, updated: 0, memory: [], life: [], money: [], invest: [], biz: {}, reports: [], tasks: [], contacts: [], lessons: [], photos: [], lang: { en: { level: "", next: "" }, zh: { level: "", next: "" } }, reminders: {}, removed: [] });
+const empty = () => ({ v: 1, updated: 0, memory: [], life: [], money: [], invest: [], biz: {}, reports: [], tasks: [], contacts: [], lessons: [], photos: [], dues: [], lang: { en: { level: "", next: "" }, zh: { level: "", next: "" } }, reminders: {}, removed: [] });
 
 function load() {
   let v; try { v = JSON.parse(localStorage.getItem(VKEY) || "null"); } catch {}
   v = Object.assign(empty(), v || {});
   // migrate old notebook (bondhu_memory)
   if (!v.memory.length) { try { const old = JSON.parse(localStorage.getItem("bondhu_memory") || "[]"); v.memory = old.map(m => ({ id: uid(), t: m.t, ts: m.ts || now(), by: m.by || "" })); } catch {} }
-  for (const k of ["memory", "life", "money", "invest", "reports", "tasks", "contacts", "lessons", "photos"]) v[k] = (v[k] || []).map(x => x.id ? x : { ...x, id: uid() });
+  for (const k of ["memory", "life", "money", "invest", "reports", "tasks", "contacts", "lessons", "photos", "dues"]) v[k] = (v[k] || []).map(x => x.id ? x : { ...x, id: uid() });
   return v;
 }
 let V = load();
@@ -37,7 +37,7 @@ function merge(a, b) {
   const newer = (b.updated || 0) > (a.updated || 0) ? b : a;
   const removed = new Set([...(a.removed || []), ...(b.removed || [])]);
   const out = Object.assign(empty(), newer);
-  for (const k of ["memory", "life", "money", "invest", "reports", "tasks", "contacts", "lessons", "photos"]) out[k] = mergeArr(a[k], b[k], removed);
+  for (const k of ["memory", "life", "money", "invest", "reports", "tasks", "contacts", "lessons", "photos", "dues"]) out[k] = mergeArr(a[k], b[k], removed);
   out.biz = {};
   for (const name of new Set([...Object.keys(a.biz || {}), ...Object.keys(b.biz || {})])) {
     const x = (a.biz || {})[name] || {}, y = (b.biz || {})[name] || {};
@@ -130,6 +130,33 @@ function moneySummary(period, biz) {
   for (const x of rows) { if (x.kind === "income") inc += x.amount; else { exp += x.amount; cats[x.cat || "অন্যান্য"] = (cats[x.cat || "অন্যান্য"] || 0) + x.amount; } }
   const top = Object.entries(cats).sort((p, q) => q[1] - p[1]);
   return { label, inc, exp, net: inc - exp, cats: top, rows };
+}
+
+// ---- dues (বাকি): ledger lines {kind: "due" | "paid"} per person ----
+const dueKey = (n) => String(n || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+function dueSummary() {
+  const m = new Map();
+  for (const x of V.dues) {
+    const k = dueKey(x.name); if (!k) continue;
+    const o = m.get(k) || { key: k, name: x.name, due: 0, paid: 0, bal: 0, last: 0, lines: [] };
+    if (x.kind === "paid") o.paid += x.amount; else o.due += x.amount;
+    o.bal = o.due - o.paid; if ((x.date || x.ts) >= o.last) { o.last = x.date || x.ts; o.name = x.name; } o.lines.push(x); m.set(k, o);
+  }
+  const all = [...m.values()].sort((a, b) => b.bal - a.bal || b.last - a.last);
+  return { open: all.filter(o => o.bal > 0.5), done: all.filter(o => o.bal <= 0.5), total: all.reduce((t, o) => t + Math.max(0, o.bal), 0) };
+}
+function findDueName(name) {
+  const k = dueKey(name); if (!k) return "";
+  const s = dueSummary(); const all = [...s.open, ...s.done];
+  const hit = all.find(o => o.key === k) || all.find(o => o.key.includes(k) || k.includes(o.key));
+  return hit ? hit.name : String(name).trim();
+}
+function addDue({ name, amount, kind = "due", note = "", biz = "", date, photo = "", income = false }) {
+  const a = num(amount); name = findDueName(name); if (!name || !(a > 0)) return null;
+  const x = { id: uid(), ts: now(), date: date ? dateOf(date) : now(), name, kind: kind === "paid" ? "paid" : "due", amount: a, note: String(note || "").slice(0, 160), biz, photo };
+  V.dues.push(x);
+  if (x.kind === "paid" && income) V.money.push({ id: uid(), ts: now(), date: x.date, kind: "income", amount: a, cat: "বাকি আদায়", note: name + (note ? " · " + note : ""), biz, due: x.id });
+  save(); return x;
 }
 
 // ---- web search (free: DuckDuckGo through r.jina.ai reader) ----
@@ -235,8 +262,17 @@ async function scanMoney(blob) {
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Dhaka" });
   const prompt = `You read one photo for Shariful's personal money ledger (Bangladesh, taka). Today in Dhaka is ${today}.
 The photo may be: a handwritten khata page (Bangla or English, Bangla digits ০-৯ common), a bKash/Nagad/Rocket screenshot or SMS, a bank transfer/deposit app screenshot or slip, or a shop receipt/memo.
-Extract EVERY money transaction line. Return JSON:
-{"source":"khata|bkash|nagad|rocket|bank|receipt|other","items":[{"kind":"income|expense","amount":number,"cat":"short Bangla category (বাজার, ভাড়া, বেতন, বিক্রি, টাকা পাঠানো, বিল, যাতায়াত, খাবার, মাল কেনা...)","note":"short Bangla note: who/what, e.g. রহিমকে bKash এ পাঠানো","date":"YYYY-MM-DD or empty","ref":"transaction id if visible, else empty","sure":true}]}
+Extract EVERY money line. Return JSON:
+{"source":"khata|orders|cashbook|bkash|nagad|rocket|bank|receipt|other","items":[{"kind":"income|expense","amount":number,"cat":"short Bangla category (বাজার, ভাড়া, বেতন, বিক্রি, টাকা পাঠানো, বিল, যাতায়াত, খাবার, মাল কেনা...)","note":"short Bangla note: who/what, e.g. রহিমকে bKash এ পাঠানো","date":"YYYY-MM-DD or empty","ref":"transaction id if visible, else empty","sure":true}],
+ "dues":[{"name":"who owes him (client name, or Steadfast / Daraz / Pathao for courier or marketplace collections)","amount":number,"note":"short: what work/order, client name if name is a courier","date":"YYYY-MM-DD or empty","sure":true}]}
+Order ledger pages (columns like Client Name, Work, Price, Payment, Due) are his business sales (a cap/print shop):
+- Payment Cash, bKash/Bikash, Nagad = money received now: an income item (cat "বিক্রি", note = client + work).
+- Payment Steadfast, Pathao, RedX, Sundarban or other courier = cash on delivery not yet received: a dues entry with name "Steadfast" (or that courier), note = client + work. Payment Daraz = dues entry with name "Daraz".
+- An amount written in the Due column (or a line marked Due / Due bill / বাকি) = the client still owes it: a dues entry with that client's name. Do not also count it as income.
+- Words in the Due column that are not amounts (reseller or source names like Anika, Fariha, WhatsApp, Reseller) go into the note only.
+- Advance paid by bKash/cash = income; the remaining amount follows that line's payment method. Prices like "300৳" or "300/-" are taka.
+- Use the date written at the top of the page for every line.
+Cash book pages (Before cash, Today cash, running balance): skip the opening balance, today's total and every running balance; only take real moves in or out (someone took cash = expense "টাকা নেওয়া", snacks = expense "খাবার", added cash = income).
 Rules:
 - Money Shariful sends, pays, spends, or cashes out = expense. Money he receives or that comes in to him = income.
 - If the khata has separate columns like জমা/আয় and খরচ/ব্যয়, follow the columns.
@@ -251,7 +287,8 @@ Rules:
   const items = (j.items || []).map(x => ({ kind: x.kind === "income" ? "income" : "expense", amount: num(x.amount), cat: String(x.cat || "").slice(0, 40), note: String(x.note || "").replace(/\d{9,}/g, "").slice(0, 120), date: /^\d{4}-\d{2}-\d{2}$/.test(x.date || "") ? x.date : "", ref: String(x.ref || "").slice(0, 40), sure: x.sure !== false }))
     .filter(x => x.amount > 0);
   for (const x of items) x.dup = !!(x.ref && V.money.some(m => m.ref && m.ref === x.ref));
-  return { source: j.source || "other", items };
+  const dues = (j.dues || []).map(x => ({ name: String(x.name || "").trim().slice(0, 60), amount: num(x.amount), note: String(x.note || "").replace(/\d{9,}/g, "").slice(0, 120), date: /^\d{4}-\d{2}-\d{2}$/.test(x.date || "") ? x.date : "", sure: x.sure !== false })).filter(x => x.name && x.amount > 0);
+  return { source: j.source || "other", items, dues };
 }
 
 // ---- deep research: plan queries -> search -> read pages -> Bangla report ----
@@ -295,6 +332,8 @@ function profileText(limit = 9000) {
   if (open.length) parts.push("খোলা কাজ:\n" + open.slice(-12).map(t => `- ${t.t}${t.due ? " (" + t.due + ")" : ""}`).join("\n"));
   const ms = moneySummary("month");
   if (V.money.length) parts.push(`এই মাসের হিসাব: আয় ${tk(ms.inc)}, খরচ ${tk(ms.exp)}।`);
+  const ds = dueSummary();
+  if (ds.open.length) parts.push(`বাকি পাওনা মোট ${tk(ds.total)} (${ds.open.length} জন): ` + ds.open.slice(0, 10).map(o => `${o.name} ${tk(o.bal)}`).join(", "));
   if (V.invest.length) parts.push("বিনিয়োগ: " + V.invest.map(i => `${i.name} ${tk(i.amount)}${i.value ? " (এখন " + tk(i.value) + ")" : ""}`).join("; "));
   const L = V.lang || {};
   const lp = Object.keys(LANGS).filter(k => L[k] && (L[k].level || L[k].next)).map(k => `${LANGS[k]}: লেভেল ${L[k].level || "শুরু"}; পরের পড়া: ${L[k].next || "-"}`);
@@ -310,6 +349,6 @@ function profileText(limit = 9000) {
 window.BD = {
   get V() { return V; }, uid, save, sync, merge, onChange: (f) => listeners.add(f), hasScope, gTok, gf,
   get syncState() { return syncState; }, get lastSync() { return lastSync; },
-  addPhoto, photoBlob, deletePhoto, scanMoney, secretCheck, num, tk, dateOf, dhaka, range, findBiz, moneySummary, webSearch, readPage, gemText, research, profileText, LANGS,
+  dueSummary, findDueName, addDue, addPhoto, photoBlob, deletePhoto, scanMoney, secretCheck, num, tk, dateOf, dhaka, range, findBiz, moneySummary, webSearch, readPage, gemText, research, profileText, LANGS,
 };
 })();
