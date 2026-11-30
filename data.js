@@ -162,17 +162,21 @@ async function readPage(url, max = 6000) {
 // ---- Gemini text ----
 const TEXT_MODELS = ["gemini-3.5-flash", "gemini-3.8-flash", "gemini-flash-latest", "gemini-3.1-flash-lite", "gemini-flash-lite-latest"];
 function gkey() { try { return JSON.parse(localStorage.getItem("bondhu_gkey") || '""'); } catch { return ""; } }
+const busyUntil = {};
 async function gemText(prompt, { json = false, temperature = 0.6, images = [] } = {}) {
   let last = "";
   for (const m of TEXT_MODELS) {
+    if ((busyUntil[m] || 0) > now()) { last = "429"; continue; }
     for (let i = 0; i < 2; i++) {
+      const ac = new AbortController(); const to = setTimeout(() => ac.abort(), 90000);
       const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${encodeURIComponent(gkey())}`, {
-        method: "POST", headers: { "content-type": "application/json" },
+        method: "POST", headers: { "content-type": "application/json" }, signal: ac.signal,
         body: JSON.stringify({ contents: [{ parts: [...images.map(im => ({ inline_data: { mime_type: im.mime, data: im.data } })), { text: prompt }] }], generationConfig: { temperature, ...(json ? { responseMimeType: "application/json" } : {}) } }),
-      }).catch(e => ({ ok: false, status: 0, text: async () => String(e) }));
+      }).catch(e => ({ ok: false, status: 0, text: async () => String(e) })).finally(() => clearTimeout(to));
       if (r.ok) { const j = await r.json(); return (j.candidates?.[0]?.content?.parts || []).map(p => p.text || "").join(""); }
       last = r.status + " " + (await r.text()).slice(0, 120);
-      if (r.status === 503 || r.status === 500) { await new Promise(s => setTimeout(s, 1500)); continue; }
+      if (r.status === 429) busyUntil[m] = now() + 10 * 60000;
+      if ((r.status === 503 || r.status === 500) && i === 0) { await new Promise(s => setTimeout(s, 1500)); continue; }
       break;
     }
   }
