@@ -363,8 +363,10 @@ hangBtn.addEventListener("click", () => hangup());
 $("#start").addEventListener("click", async () => {
   $("#start").hidden = true;
   try { const s = await navigator.mediaDevices.getUserMedia({ audio: true }); s.getTracks().forEach(t => t.stop()); } catch {}
-  startWake();
+  if (autoWho) call(autoWho, "tap"); else startWake();
 });
+const autoWho = (() => { const q = new URLSearchParams(location.search).get("call"); return q && AGENTS[q] ? q : null; })();
+if (autoWho) { $("#start h2").textContent = AGENTS[autoWho].name + "-কে ডাকতে একবার ছুঁয়ে দাও"; }
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && !active && !connecting && $("#start").hidden) startWake();
 });
