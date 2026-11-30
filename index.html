@@ -510,24 +510,37 @@ const seenIds = new Set();
 const GOOGLE_CLIENT_ID = "1055641959235-1g0f2h2si97683qpg8nrqbki54b4on67.apps.googleusercontent.com";
 const G_SCOPES = "https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/drive.appdata https://www.googleapis.com/auth/calendar.events";
 const gFull = () => gReady() && BD.hasScope("drive.appdata") && BD.hasScope("calendar.events");
+const gOnce = () => { try { const sc = localStorage.getItem("bondhu.gscope") || ""; return sc.includes("drive.appdata") && sc.includes("calendar.events") && sc.includes("gmail"); } catch { return false; } };
+let gAsking = false;
+try { if (!localStorage.getItem("bondhu.gscope")) { const o = JSON.parse(localStorage.getItem("bondhu.gtok") || "null"); if (o && o.scope) localStorage.setItem("bondhu.gscope", o.scope); } } catch {}
+document.addEventListener("pointerdown", e => { if (e.target.closest && e.target.closest("#gBtn")) return; gRenew(); }, true);
 let gTok = (() => { try { const t = JSON.parse(localStorage.getItem("bondhu.gtok") || "null"); return t && t.exp > Date.now() + 60000 ? t : null; } catch { return null; } })();
 let gClient = null;
 function gReady() { return !!(gTok && gTok.exp > Date.now() + 30000); }
 function paintG() { const b = $("#gBtn"); if (!b) return; b.classList.toggle("on", gFull()); b.textContent = gFull() ? "✅ Google" : "🔗 Google"; }
-function gConnect() {
-  if (!window.google?.accounts?.oauth2) { setStatus("Google লোড হচ্ছে, একটু পরে আবার চাপো"); return; }
+function gConnect(silent) {
+  if (silent !== true) silent = false;
+  if (!window.google?.accounts?.oauth2) { if (!silent) setStatus("Google লোড হচ্ছে, একটু পরে আবার চাপো"); return; }
+  if (gAsking) return; gAsking = true; setTimeout(() => gAsking = false, 60000);
   if (!gClient) gClient = google.accounts.oauth2.initTokenClient({
     client_id: GOOGLE_CLIENT_ID, scope: G_SCOPES,
     callback: (r) => {
-      if (r.error) { setStatus("Google যুক্ত হয়নি: " + r.error); return; }
+      gAsking = false;
+      if (r.error) { if (!gClient._silent) setStatus("Google যুক্ত হয়নি: " + r.error); return; }
       gTok = { t: r.access_token, exp: Date.now() + (r.expires_in || 3600) * 1000, scope: r.scope || "" };
-      try { localStorage.setItem("bondhu.gtok", JSON.stringify(gTok)); } catch {}
+      try { localStorage.setItem("bondhu.gtok", JSON.stringify(gTok)); if (r.scope) localStorage.setItem("bondhu.gscope", r.scope); } catch {}
+      if (gClient._silent) { paintG(); BD.sync(); return; }
       paintG(); setStatus("Google যুক্ত হয়েছে ✓ তোমার সব খাতা Google Drive এ সেভ হচ্ছে");
       BD.sync().then(st => { if (st === "ok") addLog("s", "☁️ সব তথ্য Google Drive এর সাথে মিলিয়ে নেওয়া হলো"); });
     },
+    error_callback: () => { gAsking = false; },
   });
-  gClient.requestAccessToken({ prompt: gFull() ? "" : "consent" });
+  gClient._silent = silent;
+  // Once he has said yes, never show the full consent screen again; Google renews quietly.
+  gClient.requestAccessToken({ prompt: (gFull() || gOnce()) ? "" : "consent" });
 }
+// Token lasts 1 hour. Renew it quietly on his next tap, so he never has to press 🔗 Google again.
+function gRenew() { if (gOnce() && !gReady()) gConnect(true); }
 const NEED_G = "Google যুক্ত নেই বা সময় শেষ। শরিফুলকে বলো অ্যাপের উপরে 🔗 Google বোতামে একবার চাপ দিতে, তারপর আবার চেষ্টা করবে।";
 async function gFetch(url, opt = {}) {
   if (!gReady()) throw new Error("NOG");
@@ -895,9 +908,10 @@ function endedCleanup(force) {
 }
 
 // ---------- events ----------
-for (const k in cards) cards[k].addEventListener("click", () => { ensureAudio(); if (active === k) hangup(); else call(k, "tap"); });
+for (const k in cards) cards[k].addEventListener("click", () => { gRenew(); ensureAudio(); if (active === k) hangup(); else call(k, "tap"); });
 hangBtn.addEventListener("click", () => hangup());
 $("#start").addEventListener("click", async () => {
+  gRenew();
   $("#start").hidden = true;
   ensureAudio();
   try { const s = await navigator.mediaDevices.getUserMedia({ audio: true }); s.getTracks().forEach(t => t.stop()); } catch {}
@@ -921,7 +935,8 @@ function renderMem() {
     li.append(s, b); ul.appendChild(li);
   });
 }
-$("#gBtn").onclick = gConnect;
+$("#gBtn").onclick = () => gConnect(false);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) paintG(); });
 for (const [who, id] of [["maya", "#vMaya"], ["rafi", "#vRafi"]]) {
   const sel = $(id); VOICES[who].forEach((v, i) => { const o = document.createElement("option"); o.value = v; o.textContent = (i + 1) + ". " + v; sel.appendChild(o); });
   sel.value = voices[who]; sel.onchange = () => { voices[who] = sel.value; store.set("voices", voices); };
