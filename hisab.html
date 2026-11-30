@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#16121f">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<title>হিসাব ও খাতা</title>
+<title>আমার ড্যাশবোর্ড</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -54,14 +54,26 @@ textarea{min-height:70px;resize:vertical}
 .report ul{padding-left:20px;margin:6px 0}
 details summary{cursor:pointer;font-weight:600}
 .msg{color:var(--muted);font-size:14px;margin-top:8px;min-height:20px}
+.hello{margin:4px 0 12px}.hello h2{margin:0;font-size:21px}.hello div{color:var(--muted);font-size:14px}
+.talk{display:flex;gap:10px;margin-bottom:12px}
+.talk a{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;color:#1b1424;font-weight:700;font-size:17px;border-radius:18px;padding:16px 10px;background:linear-gradient(135deg,var(--acc),#ffb98f)}
+.talk a.r{background:linear-gradient(135deg,var(--acc2),#9fe6c9)}
+.stats.s4{grid-template-columns:repeat(2,1fr)}
+.ch{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}.ch h3{margin:0}
+.more{background:none;border:0;color:var(--acc2);font:inherit;font-size:14px;cursor:pointer;padding:4px 0}
+.quick{display:grid;grid-template-columns:1fr 1fr auto;gap:8px}.quick .btn{margin:0;width:auto;padding:10px 14px}
+.mini{display:grid;grid-template-columns:1fr 1fr;gap:8px}.mini .stat{text-align:left;cursor:pointer}
+.mini .stat b{font-size:16px}
+@media (min-width:560px){.stats.s4{grid-template-columns:repeat(4,1fr)}}
 </style>
 </head>
 <body>
 <div class="wrap">
-<header><h1>📊 হিসাব ও খাতা</h1><div><button class="chip" id="syncBtn">☁️ মেলাও</button> <a class="back" href="./">← বন্ধু</a></div></header>
+<header><h1>📊 আমার ড্যাশবোর্ড</h1><div><button class="chip" id="syncBtn">☁️ মেলাও</button> <a class="back" href="./">← বন্ধু</a></div></header>
 <div id="sync"></div>
 <div class="tabs" id="tabs">
-  <button class="tab on" data-t="money">💰 আয়-ব্যয়</button>
+  <button class="tab on" data-t="home">🏠 সারাংশ</button>
+  <button class="tab" data-t="money">💰 আয়-ব্যয়</button>
   <button class="tab" data-t="biz">🏪 ব্যবসা</button>
   <button class="tab" data-t="invest">📈 বিনিয়োগ</button>
   <button class="tab" data-t="reports">🔬 রিসার্চ</button>
@@ -80,7 +92,7 @@ const $ = (s) => document.querySelector(s);
 const esc = (t) => String(t ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const V = () => BD.V;
 const d10 = (ts) => new Date(ts).toLocaleDateString("en-GB", { timeZone: "Asia/Dhaka", day: "2-digit", month: "short", year: "numeric" });
-let tab = "money", period = "month", openReport = null;
+let tab = "home", period = "month", openReport = null;
 
 function remove(arrName, id) { const a = V()[arrName]; const i = a.findIndex(x => x.id === id); if (i >= 0) { a.splice(i, 1); V().removed.push(id); BD.save(); render(); } }
 function md(t) {
@@ -102,6 +114,32 @@ document.querySelectorAll(".tab").forEach(b => b.onclick = () => { tab = b.datas
 
 // ---------- views ----------
 const VIEWS = {
+  home() {
+    const now = new Date(), h = +now.toLocaleString("en-GB", { timeZone: "Asia/Dhaka", hour: "2-digit", hour12: false });
+    const hi = h < 5 ? "শুভ রাত্রি" : h < 12 ? "শুভ সকাল" : h < 16 ? "শুভ দুপুর" : h < 19 ? "শুভ বিকাল" : "শুভ সন্ধ্যা";
+    const day = now.toLocaleDateString("bn-BD", { timeZone: "Asia/Dhaka", weekday: "long", day: "numeric", month: "long" });
+    const t = BD.moneySummary("today"), m = BD.moneySummary("month");
+    const open = V().tasks.filter(x => !x.done);
+    const biz = Object.keys(V().biz);
+    let tot = 0, cur = 0; V().invest.forEach(x => { tot += x.amount; cur += x.value || x.amount; });
+    const R = V().reminders || {}, L = V().lang || {};
+    const cls = R.both || R.en || R.zh;
+    const more = (t) => `<button class="more" data-go="${t}">সব দেখো →</button>`;
+    return `<div class="hello"><h2>${hi}, শরিফুল ভাই 👋</h2><div>${esc(day)}</div></div>
+    <div class="talk"><a href="./?call=maya">🎙️ মায়ার সাথে কথা</a><a class="r" href="./?call=rafi">🎙️ রাফির সাথে কথা</a></div>
+    <div class="stats s4"><div class="stat"><small>আজ খরচ</small><b class="exp">${BD.tk(t.exp)}</b></div><div class="stat"><small>এই মাসে আয়</small><b class="inc">${BD.tk(m.inc)}</b></div><div class="stat"><small>এই মাসে খরচ</small><b class="exp">${BD.tk(m.exp)}</b></div><div class="stat"><small>এই মাসে ${m.net >= 0 ? "জমা" : "ঘাটতি"}</small><b>${BD.tk(Math.abs(m.net))}</b></div></div>
+    <div class="card"><h3>⚡ দ্রুত খরচ লেখো</h3><div class="quick"><input id="qa" inputmode="decimal" placeholder="টাকা"><input id="qc" placeholder="কীসে (বাজার, ভাড়া…)"><button class="btn" id="qadd">যোগ</button></div><div class="msg" id="qmsg"></div></div>
+    <div class="card"><div class="ch"><h3>📝 আজকের কাজ (${open.length})</h3>${more("tasks")}</div><ul class="list">${open.slice().reverse().slice(0, 5).map(x => `<li><input type="checkbox" style="width:20px;height:20px" data-done="${x.id}"><div class="grow">${esc(x.t)}<div class="sub">${x.due ? "⏰ " + esc(x.due) : ""}${x.biz ? " · " + esc(x.biz) : ""}</div></div></li>`).join("") || '<li class="empty">কোনো কাজ বাকি নেই 🎉</li>'}</ul></div>
+    <div class="card"><div class="ch"><h3>🏪 ব্যবসা</h3>${more("biz")}</div>${biz.length ? `<div class="mini">${biz.map(n => { const s = BD.moneySummary("month", n); return `<div class="stat" data-go="biz"><small>${esc(n)}</small><b class="${s.net >= 0 ? "inc" : "exp"}">${s.net >= 0 ? "+" : "−"}${BD.tk(Math.abs(s.net))}</b><small>এই মাসে লাভ</small></div>`; }).join("")}</div>` : '<div class="empty">মায়াকে তোমার ব্যবসার কথা বলো, এখানে দেখা যাবে।</div>'}</div>
+    <div class="mini" style="margin-bottom:12px">
+      <div class="stat" data-go="invest"><small>📈 বিনিয়োগ</small><b>${BD.tk(cur)}</b><small>${V().invest.length ? (cur >= tot ? "লাভ +" : "ক্ষতি −") + BD.tk(Math.abs(cur - tot)) : "এখনো নেই"}</small></div>
+      <div class="stat" data-go="lang"><small>🎓 ভাষা ক্লাস</small><b>${cls ? "⏰ " + esc(cls.time) : "সময় ঠিক নেই"}</b><small>ইংরেজি: ${esc((L.en || {}).level || "শুরু")} · চাইনিজ: ${esc((L.zh || {}).level || "শুরু")}</small></div>
+      <div class="stat" data-go="life"><small>📖 জীবনের গল্প</small><b>${V().life.length}টা</b><small>মায়া মনে রাখছে</small></div>
+      <div class="stat" data-go="reports"><small>🔬 রিসার্চ</small><b>${V().reports.length}টা</b><small>রিপোর্ট আছে</small></div>
+    </div>
+    ${V().reports.length ? `<div class="card"><div class="ch"><h3>🔬 সর্বশেষ রিসার্চ</h3>${more("reports")}</div><ul class="list">${V().reports.slice(-3).reverse().map(r => `<li><div class="grow"><a href="#r=${r.id}" style="color:var(--text)">${esc(r.title)}</a><div class="sub">${d10(r.ts)}</div></div></li>`).join("")}</ul></div>` : ""}
+    <div class="card"><h3>💬 মায়াকে যা বলতে পারো</h3><ul class="list" style="font-size:14px"><li>"আজ বাজারে ৫০০ টাকা খরচ হলো"</li><li>"ক্যাপ বিজনেসে আজ ১০টা অর্ডার এসেছে"</li><li>"অনলাইন ব্যবসা নিয়ে রিসার্চ করে প্ল্যান দাও"</li><li>"ইংরেজি ক্লাস শুরু করো"</li><li>"রহিমকে WhatsApp করো"</li></ul></div>`;
+  },
   money() {
     const s = BD.moneySummary(period); const max = Math.max(1, ...s.cats.map(c => c[1]));
     const bizOpts = Object.keys(V().biz).map(n => `<option>${esc(n)}</option>`).join("");
@@ -184,6 +222,8 @@ function bind() {
   on("#iadd", () => { const a = BD.num($("#ia").value), n = $("#in").value.trim(); if (!n || !(a > 0)) return; V().invest.push({ id: BD.uid(), ts: Date.now(), date: $("#id").value ? BD.dateOf($("#id").value) : Date.now(), name: n, amount: a, kind: "", note: $("#io").value.trim(), value: 0 }); BD.save(); render(); });
   on("#tadd", () => { const t = $("#tt").value.trim(); if (!t) return; V().tasks.push({ id: BD.uid(), ts: Date.now(), t, due: $("#td").value.trim(), biz: "", done: false }); BD.save(); render(); });
   on("#ladd", () => { const t = $("#lt").value.trim(); if (!t) return; if (BD.secretCheck(t)) return alert("পাসওয়ার্ড জাতীয় কিছু এখানে রাখা যাবে না।"); V().life.push({ id: BD.uid(), ts: Date.now(), period: $("#lp").value.trim(), t, by: "me" }); BD.save(); render(); });
+  document.querySelectorAll("[data-go]").forEach(b => b.onclick = () => { tab = b.dataset.go; openReport = null; render(); scrollTo(0, 0); });
+  on("#qadd", () => { const a = BD.num($("#qa").value); if (!(a > 0)) return $("#qa").focus(); V().money.push({ id: BD.uid(), ts: Date.now(), date: Date.now(), kind: "expense", amount: a, cat: $("#qc").value.trim(), note: "", biz: "" }); BD.save(); render(); $("#qmsg").textContent = "✓ " + BD.tk(a) + " খরচ লেখা হলো"; });
   on("#rback", () => { location.hash = ""; openReport = null; render(); });
   on("#radd", async () => { const t = $("#rt").value.trim(); if (!t) return; const b = $("#radd"); b.disabled = true;
     try { const r = await BD.research(t, $("#rg").value.trim(), st => $("#rmsg").textContent = "🔬 " + st + "…"); location.hash = "r=" + r.id; }
