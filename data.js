@@ -6,14 +6,14 @@ const VKEY = "bondhu_vault";
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const now = () => Date.now();
 const LANGS = { en: "ইংরেজি", zh: "চাইনিজ" };
-const empty = () => ({ v: 1, updated: 0, memory: [], life: [], money: [], invest: [], biz: {}, reports: [], tasks: [], contacts: [], lessons: [], lang: { en: { level: "", next: "" }, zh: { level: "", next: "" } }, reminders: {}, removed: [] });
+const empty = () => ({ v: 1, updated: 0, memory: [], life: [], money: [], invest: [], biz: {}, reports: [], tasks: [], contacts: [], lessons: [], photos: [], lang: { en: { level: "", next: "" }, zh: { level: "", next: "" } }, reminders: {}, removed: [] });
 
 function load() {
   let v; try { v = JSON.parse(localStorage.getItem(VKEY) || "null"); } catch {}
   v = Object.assign(empty(), v || {});
   // migrate old notebook (bondhu_memory)
   if (!v.memory.length) { try { const old = JSON.parse(localStorage.getItem("bondhu_memory") || "[]"); v.memory = old.map(m => ({ id: uid(), t: m.t, ts: m.ts || now(), by: m.by || "" })); } catch {} }
-  for (const k of ["memory", "life", "money", "invest", "reports", "tasks", "contacts", "lessons"]) v[k] = (v[k] || []).map(x => x.id ? x : { ...x, id: uid() });
+  for (const k of ["memory", "life", "money", "invest", "reports", "tasks", "contacts", "lessons", "photos"]) v[k] = (v[k] || []).map(x => x.id ? x : { ...x, id: uid() });
   return v;
 }
 let V = load();
@@ -37,7 +37,7 @@ function merge(a, b) {
   const newer = (b.updated || 0) > (a.updated || 0) ? b : a;
   const removed = new Set([...(a.removed || []), ...(b.removed || [])]);
   const out = Object.assign(empty(), newer);
-  for (const k of ["memory", "life", "money", "invest", "reports", "tasks", "contacts", "lessons"]) out[k] = mergeArr(a[k], b[k], removed);
+  for (const k of ["memory", "life", "money", "invest", "reports", "tasks", "contacts", "lessons", "photos"]) out[k] = mergeArr(a[k], b[k], removed);
   out.biz = {};
   for (const name of new Set([...Object.keys(a.biz || {}), ...Object.keys(b.biz || {})])) {
     const x = (a.biz || {})[name] || {}, y = (b.biz || {})[name] || {};
@@ -89,6 +89,7 @@ async function sync() {
         await gf(`https://www.googleapis.com/upload/drive/v3/files/${fileId}?uploadType=media`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body });
       }
       lastSync = now(); syncState = "ok";
+      uploadPending();
     } catch (e) { syncState = e.message === "SCOPE" ? "scope" : e.message === "NOG" ? "off" : "error"; }
     finally { syncing = null; }
     return syncState;
@@ -161,13 +162,13 @@ async function readPage(url, max = 6000) {
 // ---- Gemini text ----
 const TEXT_MODELS = ["gemini-3.5-flash", "gemini-3.8-flash", "gemini-flash-latest", "gemini-3.1-flash-lite", "gemini-flash-lite-latest"];
 function gkey() { try { return JSON.parse(localStorage.getItem("bondhu_gkey") || '""'); } catch { return ""; } }
-async function gemText(prompt, { json = false, temperature = 0.6 } = {}) {
+async function gemText(prompt, { json = false, temperature = 0.6, images = [] } = {}) {
   let last = "";
   for (const m of TEXT_MODELS) {
     for (let i = 0; i < 2; i++) {
       const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${encodeURIComponent(gkey())}`, {
         method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature, ...(json ? { responseMimeType: "application/json" } : {}) } }),
+        body: JSON.stringify({ contents: [{ parts: [...images.map(im => ({ inline_data: { mime_type: im.mime, data: im.data } })), { text: prompt }] }], generationConfig: { temperature, ...(json ? { responseMimeType: "application/json" } : {}) } }),
       }).catch(e => ({ ok: false, status: 0, text: async () => String(e) }));
       if (r.ok) { const j = await r.json(); return (j.candidates?.[0]?.content?.parts || []).map(p => p.text || "").join(""); }
       last = r.status + " " + (await r.text()).slice(0, 120);
@@ -178,6 +179,76 @@ async function gemText(prompt, { json = false, temperature = 0.6 } = {}) {
   throw new Error(/429/.test(last) ? "QUOTA" : last);
 }
 const parseJSON = (t) => { t = String(t).replace(/^```(json)?/m, "").replace(/```\s*$/m, "").trim(); const a = t.indexOf("{"), b = t.lastIndexOf("}"); return JSON.parse(t.slice(a, b + 1)); };
+
+// ---- photos (khata pages, bKash/bank screenshots, receipts) ----
+// Image stays in this browser (IndexedDB) and in his Google Drive hidden app folder.
+let dbp = null;
+function idb() {
+  return dbp = dbp || new Promise((ok, no) => { const r = indexedDB.open("bondhu", 1); r.onupgradeneeded = () => r.result.createObjectStore("photos"); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+}
+async function idbDo(mode, fn) { const db = await idb(); return new Promise((ok, no) => { const tx = db.transaction("photos", mode); const r = fn(tx.objectStore("photos")); tx.oncomplete = () => ok(r && r.result); tx.onerror = () => no(tx.error); }); }
+const blobToB64 = (b) => new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(",")[1]); fr.readAsDataURL(b); });
+async function shrink(file, max = 1600) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error("IMG")); i.src = url; });
+    const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement("canvas"); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    return await new Promise(ok => c.toBlob(ok, "image/jpeg", 0.85));
+  } finally { URL.revokeObjectURL(url); }
+}
+async function uploadPhoto(p) {
+  if (!hasScope("drive.appdata") || p.driveId) return;
+  const blob = await idbDo("readonly", st => st.get(p.id)); if (!blob) return;
+  const fd = new FormData();
+  fd.append("metadata", new Blob([JSON.stringify({ name: "photo-" + p.id + ".jpg", parents: ["appDataFolder"] })], { type: "application/json" }));
+  fd.append("file", blob);
+  p.driveId = (await (await gf("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id", { method: "POST", body: fd })).json()).id;
+  p.ts = now(); save();
+}
+let uploading = false;
+async function uploadPending() { if (uploading) return; uploading = true; try { for (const p of V.photos) if (!p.driveId) { try { await uploadPhoto(p); } catch {} } } finally { uploading = false; } }
+async function addPhoto(file) {
+  const blob = await shrink(file); const id = uid();
+  await idbDo("readwrite", st => st.put(blob, id));
+  const p = { id, ts: now(), date: now(), driveId: "", source: "", count: 0 };
+  V.photos.push(p); save(true); uploadPhoto(p).catch(() => {});
+  return { photo: p, blob };
+}
+async function photoBlob(p) {
+  let b = await idbDo("readonly", st => st.get(p.id)).catch(() => null);
+  if (!b && p.driveId && gTok()) { b = await (await gf(`https://www.googleapis.com/drive/v3/files/${p.driveId}?alt=media`)).blob(); await idbDo("readwrite", st => st.put(b, p.id)).catch(() => {}); }
+  return b || null;
+}
+async function deletePhoto(id) {
+  const p = V.photos.find(x => x.id === id);
+  await idbDo("readwrite", st => st.delete(id)).catch(() => {});
+  if (p && p.driveId && gTok()) gf(`https://www.googleapis.com/drive/v3/files/${p.driveId}`, { method: "DELETE" }).catch(() => {});
+  V.photos = V.photos.filter(x => x.id !== id); V.removed.push(id); save();
+}
+async function scanMoney(blob) {
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Dhaka" });
+  const prompt = `You read one photo for Shariful's personal money ledger (Bangladesh, taka). Today in Dhaka is ${today}.
+The photo may be: a handwritten khata page (Bangla or English, Bangla digits ০-৯ common), a bKash/Nagad/Rocket screenshot or SMS, a bank transfer/deposit app screenshot or slip, or a shop receipt/memo.
+Extract EVERY money transaction line. Return JSON:
+{"source":"khata|bkash|nagad|rocket|bank|receipt|other","items":[{"kind":"income|expense","amount":number,"cat":"short Bangla category (বাজার, ভাড়া, বেতন, বিক্রি, টাকা পাঠানো, বিল, যাতায়াত, খাবার, মাল কেনা...)","note":"short Bangla note: who/what, e.g. রহিমকে bKash এ পাঠানো","date":"YYYY-MM-DD or empty","ref":"transaction id if visible, else empty","sure":true}]}
+Rules:
+- Money Shariful sends, pays, spends, or cashes out = expense. Money he receives or that comes in to him = income.
+- If the khata has separate columns like জমা/আয় and খরচ/ব্যয়, follow the columns.
+- Skip total, subtotal and balance lines (মোট, সর্বমোট, ব্যালেন্স, জের, বাকি জের).
+- A fee or charge shown separately becomes its own expense with cat "চার্জ".
+- Read Bangla digits carefully. amount is a plain number in taka.
+- If a line is hard to read, still include your best guess with "sure": false.
+- NEVER output account numbers, card numbers, PINs, OTPs or passwords anywhere.
+- If there is no money information, return {"source":"other","items":[]}.`;
+  const t = await gemText(prompt, { json: true, temperature: 0.1, images: [{ mime: "image/jpeg", data: await blobToB64(blob) }] });
+  const j = parseJSON(t);
+  const items = (j.items || []).map(x => ({ kind: x.kind === "income" ? "income" : "expense", amount: num(x.amount), cat: String(x.cat || "").slice(0, 40), note: String(x.note || "").replace(/\d{9,}/g, "").slice(0, 120), date: /^\d{4}-\d{2}-\d{2}$/.test(x.date || "") ? x.date : "", ref: String(x.ref || "").slice(0, 40), sure: x.sure !== false }))
+    .filter(x => x.amount > 0);
+  for (const x of items) x.dup = !!(x.ref && V.money.some(m => m.ref && m.ref === x.ref));
+  return { source: j.source || "other", items };
+}
 
 // ---- deep research: plan queries -> search -> read pages -> Bangla report ----
 async function research(topic, goal, onStep = () => {}) {
@@ -235,6 +306,6 @@ function profileText(limit = 9000) {
 window.BD = {
   get V() { return V; }, uid, save, sync, merge, onChange: (f) => listeners.add(f), hasScope, gTok, gf,
   get syncState() { return syncState; }, get lastSync() { return lastSync; },
-  secretCheck, num, tk, dateOf, dhaka, range, findBiz, moneySummary, webSearch, readPage, gemText, research, profileText, LANGS,
+  addPhoto, photoBlob, deletePhoto, scanMoney, secretCheck, num, tk, dateOf, dhaka, range, findBiz, moneySummary, webSearch, readPage, gemText, research, profileText, LANGS,
 };
 })();
