@@ -146,7 +146,7 @@ header h1{margin-right:auto}
 </div>
 
 <script src="https://accounts.google.com/gsi/client" async></script>
-<script src="data.js"></script>
+<script src="data.js?v=4"></script>
 <script>
 (() => {
 const AGENTS = {
@@ -351,6 +351,7 @@ His life story: when he shares memories from childhood until now, listen with in
 
 Money, investments, businesses, tasks:
 - When he mentions income or spending ("আজ ৫০০ টাকা বাজার করলাম"), call add_money. Confirm in a few words. If the amount is unclear, ask.
+- Dues (বাকি): when a client owes him ("জাহিনের ৯৬৭০ টাকা বাকি"), call add_due. When someone pays a due ("জাহিন ৫০০০ দিয়েছে"), call due_paid (it also adds the income). For "কার কাছে কত বাকি", call due_report. Courier COD (Steadfast, Pathao) and Daraz money not yet received are dues under that company's name.
 - money_report for totals (today, week, month, last_month, year, all; optionally one business).
 - add_investment / update_investment / investment_report for his investments.
 - For each business use business_update (kind: about, plan, goal, note, data, idea, problem, result) and business_report. Help him run each business: plans, targets, marketing, and follow-up on what he decided last time.
@@ -375,6 +376,9 @@ const TOOL_DECLS = [{ functionDeclarations: [
   { name: "read_report", description: "Read a saved research report (latest matching).", parameters: { type: "OBJECT", properties: { query: S("words from the report title; empty for the latest") } } },
   { name: "save_life", description: "Save a part of Shariful's life story.", parameters: { type: "OBJECT", properties: { period: S("when: e.g. শৈশব, স্কুল, কলেজ, 2015, এখন"), story: S("the memory in 1-3 Bangla sentences") }, required: ["story"] } },
   { name: "add_money", description: "Record income or expense.", parameters: { type: "OBJECT", properties: { kind: { type: "STRING", enum: ["income", "expense"] }, amount: { type: "NUMBER", description: "amount in taka" }, category: S("e.g. বাজার, ভাড়া, বেতন, বিক্রি, যাতায়াত"), note: S("short note"), business: S("business name if it belongs to one"), date: S("YYYY-MM-DD if not today") }, required: ["kind", "amount"] } },
+  { name: "add_due", description: "Record that someone owes him money (বাকি).", parameters: { type: "OBJECT", properties: { name: S("client or company name"), amount: { type: "NUMBER", description: "taka owed" }, note: S("what for, e.g. order/work"), business: S("business name if any"), date: S("YYYY-MM-DD if not today") }, required: ["name", "amount"] } },
+  { name: "due_paid", description: "Record that someone paid back some or all of what they owed.", parameters: { type: "OBJECT", properties: { name: S("who paid"), amount: { type: "NUMBER", description: "taka paid; leave empty if they paid everything" }, note: S("optional note") }, required: ["name"] } },
+  { name: "due_report", description: "Who owes how much. Optionally one person's history.", parameters: { type: "OBJECT", properties: { name: S("optional person name") } } },
   { name: "money_report", description: "Income/expense totals and top spending categories.", parameters: { type: "OBJECT", properties: { period: { type: "STRING", enum: ["today", "week", "month", "last_month", "year", "all"] }, business: S("optional business name") } } },
   { name: "add_investment", description: "Record an investment.", parameters: { type: "OBJECT", properties: { name: S("what (e.g. সঞ্চয়পত্র, শেয়ার, জমি, ব্যবসায় পুঁজি)"), amount: { type: "NUMBER", description: "taka invested" }, kind: S("type"), date: S("YYYY-MM-DD"), note: S("note, expected return etc") }, required: ["name", "amount"] } },
   { name: "update_investment", description: "Update current value or note of an investment.", parameters: { type: "OBJECT", properties: { name: S("investment name"), current_value: { type: "NUMBER", description: "current value in taka" }, note: S("note") }, required: ["name"] } },
@@ -641,6 +645,28 @@ function lifeTools(who, my) {
       const m = BD.moneySummary("month");
       addLog("s", `${kind === "income" ? "💰 আয়" : "💸 খরচ"} লিখলাম: ${BD.tk(a)} ${category || ""} ${biz ? "(" + biz + ")" : ""}`);
       return `লেখা হয়েছে। এই মাসে মোট আয় ${BD.tk(m.inc)}, খরচ ${BD.tk(m.exp)}।`;
+    },
+    add_due: async ({ name, amount, note, business, date }) => {
+      const biz = business ? (BD.findBiz(business) || business) : "";
+      const x = BD.addDue({ name, amount, note, biz, date }); if (!x) return "নাম আর টাকার পরিমাণ দুটোই লাগবে।";
+      const o = BD.dueSummary().open.find(o => o.name === x.name);
+      addLog("s", `💳 বাকি লিখলাম: ${x.name} ${BD.tk(x.amount)}`);
+      return `লেখা হয়েছে। ${x.name} এর কাছে এখন মোট বাকি ${BD.tk(o ? o.bal : x.amount)}।`;
+    },
+    due_paid: async ({ name, amount, note }) => {
+      const S = BD.dueSummary(); const nm = BD.findDueName(name); const o = [...S.open, ...S.done].find(o => o.name === nm);
+      if (!o) return `${name} এর নামে কোনো বাকি লেখা নেই। বাকি আছে: ${S.open.map(o => o.name).join(", ") || "কারো না"}`;
+      const a = BD.num(amount) > 0 ? BD.num(amount) : o.bal; if (!(a > 0)) return `${o.name} এর কোনো বাকি নেই।`;
+      BD.addDue({ name: o.name, amount: a, kind: "paid", note: note || "", income: true });
+      const left = Math.max(0, o.bal - a);
+      addLog("s", `✅ ${o.name} দিলেন ${BD.tk(a)}${left ? ", বাকি আছে " + BD.tk(left) : ", পুরো শোধ"}`);
+      return `লেখা হয়েছে, আয়েও তুলেছি। ${o.name} এর ${left ? "এখনো বাকি " + BD.tk(left) : "বাকি পুরো শোধ"}।`;
+    },
+    due_report: async ({ name }) => {
+      const S = BD.dueSummary();
+      if (name) { const nm = BD.findDueName(name); const o = [...S.open, ...S.done].find(o => o.name === nm); if (!o) return "এই নামে কিছু নেই।"; return `${o.name}: মোট বাকি হয়েছিল ${BD.tk(o.due)}, পেয়েছি ${BD.tk(o.paid)}, এখন বাকি ${BD.tk(Math.max(0, o.bal))}। ` + o.lines.slice(-6).map(x => `${x.kind === "paid" ? "পেলাম" : "বাকি"} ${BD.tk(x.amount)}${x.note ? " (" + x.note + ")" : ""}`).join("; "); }
+      if (!S.open.length) return "কারো কাছে বাকি নেই।";
+      return `মোট পাওনা ${BD.tk(S.total)}, ${S.open.length} জনের কাছে: ` + S.open.map(o => `${o.name} ${BD.tk(o.bal)}`).join(", ");
     },
     money_report: async ({ period, business }) => {
       const biz = business ? (BD.findBiz(business) || business) : "";
