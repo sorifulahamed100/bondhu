@@ -116,7 +116,7 @@ document.querySelectorAll(".tab").forEach(b => b.onclick = () => { tab = b.datas
 const VIEWS = {
   home() {
     const now = new Date(), h = +now.toLocaleString("en-GB", { timeZone: "Asia/Dhaka", hour: "2-digit", hour12: false });
-    const hi = h < 5 ? "শুভ রাত্রি" : h < 12 ? "শুভ সকাল" : h < 16 ? "শুভ দুপুর" : h < 19 ? "শুভ বিকাল" : "শুভ সন্ধ্যা";
+    const hi = h < 5 ? "শুভ রাত্রি" : h < 12 ? "শুভ সকাল" : h < 16 ? "শুভ দুপুর" : h < 18 ? "শুভ বিকাল" : "শুভ সন্ধ্যা";
     const day = now.toLocaleDateString("bn-BD", { timeZone: "Asia/Dhaka", weekday: "long", day: "numeric", month: "long" });
     const t = BD.moneySummary("today"), m = BD.moneySummary("month");
     const open = V().tasks.filter(x => !x.done);
