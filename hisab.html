@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#16121f">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<title>হিসাব ও খাতা</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#16121f;--bg2:#1f1a2b;--card:#251f33;--line:#3a3150;--text:#f3eefb;--muted:#a99cbf;--acc:#ff8fb3;--acc2:#7fc8ff;--ok:#5fd39a;--bad:#ff6b6b}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{margin:0;background:var(--bg)}
+body{min-height:100vh}
+body{background:radial-gradient(1200px 600px at 50% -10%,#2b2140 0%,var(--bg) 60%);background-color:var(--bg);color:var(--text);font-family:"Hind Siliguri",system-ui,sans-serif;padding:env(safe-area-inset-top) 16px calc(env(safe-area-inset-bottom) + 30px);overflow-x:hidden}
+.wrap{max-width:680px;margin:0 auto}
+header{display:flex;justify-content:space-between;align-items:center;padding:14px 0 6px;gap:8px}
+h1{font-size:22px;margin:0}
+a.back,.chip{color:var(--text);text-decoration:none;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px;font:inherit;font-size:14px;cursor:pointer}
+#sync{font-size:13px;color:var(--muted);margin-bottom:8px}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin:4px 0 12px;scrollbar-width:none}
+.tab{flex:0 0 auto;background:var(--card);border:1px solid var(--line);color:var(--muted);border-radius:999px;padding:8px 14px;font:inherit;font-size:15px;cursor:pointer}
+.tab.on{color:var(--text);border-color:var(--acc)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;margin-bottom:12px}
+.card h3{margin:0 0 8px;font-size:17px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:10px;text-align:center}
+.stat b{display:block;font-size:19px;margin-top:2px;font-variant-numeric:tabular-nums}
+.stat small{color:var(--muted);font-size:13px}
+.inc{color:var(--ok)} .exp{color:var(--bad)}
+.barrow{display:grid;grid-template-columns:96px 1fr 84px;align-items:center;gap:8px;font-size:14px;margin:6px 0}
+.barrow .b{height:10px;border-radius:99px;background:var(--bg2);overflow:hidden}
+.barrow .b i{display:block;height:100%;background:linear-gradient(90deg,var(--acc),var(--acc2));border-radius:99px}
+.barrow span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.list{list-style:none;margin:0;padding:0}
+.list li{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-bottom:1px solid var(--line);font-size:15px;line-height:1.5}
+.list li:last-child{border-bottom:0}
+.list .grow{flex:1;min-width:0;overflow-wrap:anywhere}
+.list .sub{color:var(--muted);font-size:13px}
+.list .amt{font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+.x{background:none;border:0;color:var(--muted);font-size:16px;cursor:pointer;padding:0 4px}
+input,select,textarea{width:100%;background:var(--bg2);border:1px solid var(--line);color:var(--text);border-radius:12px;padding:10px;font:inherit;font-size:16px}
+textarea{min-height:70px;resize:vertical}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.btn{background:linear-gradient(135deg,var(--acc),#ffb98f);color:#1b1424;border:0;border-radius:999px;padding:11px 18px;font:inherit;font-size:16px;font-weight:700;cursor:pointer;margin-top:10px;width:100%}
+.btn.sec{background:var(--bg2);color:var(--text);border:1px solid var(--line);font-weight:600}
+.empty{color:var(--muted);font-size:14px;text-align:center;padding:10px}
+.tag{display:inline-block;font-size:12px;border:1px solid var(--line);border-radius:99px;padding:0 8px;color:var(--muted);margin-right:4px}
+.report{font-size:15px;line-height:1.7;overflow-wrap:anywhere}
+.report h2,.report h3,.report h4{font-size:17px;margin:16px 0 6px;color:var(--acc)}
+.report a{color:var(--acc2)}
+.report ul{padding-left:20px;margin:6px 0}
+details summary{cursor:pointer;font-weight:600}
+.msg{color:var(--muted);font-size:14px;margin-top:8px;min-height:20px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><h1>📊 হিসাব ও খাতা</h1><div><button class="chip" id="syncBtn">☁️ মেলাও</button> <a class="back" href="./">← বন্ধু</a></div></header>
+<div id="sync"></div>
+<div class="tabs" id="tabs">
+  <button class="tab on" data-t="money">💰 আয়-ব্যয়</button>
+  <button class="tab" data-t="biz">🏪 ব্যবসা</button>
+  <button class="tab" data-t="invest">📈 বিনিয়োগ</button>
+  <button class="tab" data-t="reports">🔬 রিসার্চ</button>
+  <button class="tab" data-t="tasks">📝 কাজ</button>
+  <button class="tab" data-t="life">📖 জীবন</button>
+  <button class="tab" data-t="lang">🎓 ভাষা</button>
+  <button class="tab" data-t="more">⚙️ ব্যাকআপ</button>
+</div>
+<div id="view"></div>
+</div>
+
+<script src="data.js"></script>
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s);
+const esc = (t) => String(t ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const V = () => BD.V;
+const d10 = (ts) => new Date(ts).toLocaleDateString("en-GB", { timeZone: "Asia/Dhaka", day: "2-digit", month: "short", year: "numeric" });
+let tab = "money", period = "month", openReport = null;
+
+function remove(arrName, id) { const a = V()[arrName]; const i = a.findIndex(x => x.id === id); if (i >= 0) { a.splice(i, 1); V().removed.push(id); BD.save(); render(); } }
+function md(t) {
+  let h = esc(t);
+  h = h.replace(/^#{1,4}\s*(.+)$/gm, "<h3>$1</h3>").replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")
+       .replace(/(https?:\/\/[^\s<)\]]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>')
+       .replace(/^\s*[-*•]\s+(.+)$/gm, "<li>$1</li>").replace(/(<li>[\s\S]*?<\/li>)(?!\s*<li>)/g, "<ul>$1</ul>");
+  return h.replace(/\n{2,}/g, "<br><br>").replace(/\n/g, "<br>").replace(/<\/(h3|li|ul)><br>/g, "</$1>");
+}
+function paintSync() {
+  const st = BD.syncState, t = BD.gTok();
+  $("#sync").textContent = st === "ok" ? "☁️ Google Drive এ সেভ আছে · শেষ মিলানো " + new Date(BD.lastSync).toLocaleTimeString("en-GB", { timeZone: "Asia/Dhaka", hour: "2-digit", minute: "2-digit" })
+    : st === "scope" || (t && !BD.hasScope("drive.appdata")) ? "⚠️ Drive এ সেভের অনুমতি নেই। বন্ধু অ্যাপে 🔗 Google চেপে আবার অনুমতি দাও।"
+    : st === "error" ? "⚠️ Drive এর সাথে মেলাতে সমস্যা হলো, একটু পরে আবার চাপো।"
+    : "📱 এখন শুধু এই ডিভাইসে সেভ আছে। সব ডিভাইসে পেতে বন্ধু অ্যাপে 🔗 Google যুক্ত করো।";
+}
+$("#syncBtn").onclick = async () => { $("#sync").textContent = "মেলাচ্ছি…"; await BD.sync(); paintSync(); render(); };
+document.querySelectorAll(".tab").forEach(b => b.onclick = () => { tab = b.dataset.t; openReport = null; render(); });
+
+// ---------- views ----------
+const VIEWS = {
+  money() {
+    const s = BD.moneySummary(period); const max = Math.max(1, ...s.cats.map(c => c[1]));
+    const bizOpts = Object.keys(V().biz).map(n => `<option>${esc(n)}</option>`).join("");
+    return `<div class="row" style="margin:0 0 10px"><select id="per">${[["today","আজ"],["week","গত ৭ দিন"],["month","এই মাস"],["last_month","গত মাস"],["year","এই বছর"],["all","সব সময়"]].map(([v,l])=>`<option value="${v}" ${v===period?"selected":""}>${l}</option>`).join("")}</select><span></span></div>
+    <div class="stats"><div class="stat"><small>আয়</small><b class="inc">${BD.tk(s.inc)}</b></div><div class="stat"><small>খরচ</small><b class="exp">${BD.tk(s.exp)}</b></div><div class="stat"><small>${s.net >= 0 ? "জমা" : "ঘাটতি"}</small><b>${BD.tk(Math.abs(s.net))}</b></div></div>
+    <div class="card"><h3>কোথায় খরচ হলো</h3>${s.cats.length ? s.cats.slice(0, 8).map(([c, v]) => `<div class="barrow"><span>${esc(c)}</span><div class="b"><i style="width:${(v / max * 100).toFixed(1)}%"></i></div><span>${BD.tk(v)}</span></div>`).join("") : '<div class="empty">এই সময়ে খরচ লেখা নেই</div>'}</div>
+    <div class="card"><h3>নতুন লেনদেন</h3>
+      <div class="row"><select id="mk"><option value="expense">খরচ</option><option value="income">আয়</option></select><input id="ma" inputmode="decimal" placeholder="টাকা"></div>
+      <div class="row"><input id="mc" placeholder="ধরন (বাজার, ভাড়া, বিক্রি…)"><input id="md" type="date"></div>
+      <div class="row"><select id="mb"><option value="">ব্যবসা নয় (ব্যক্তিগত)</option>${bizOpts}</select><input id="mn" placeholder="নোট"></div>
+      <button class="btn" id="madd">যোগ করো</button></div>
+    <div class="card"><h3>লেনদেন (${s.rows.length})</h3><ul class="list">${s.rows.slice().reverse().slice(0, 200).map(x => `<li><div class="grow">${esc(x.cat || (x.kind === "income" ? "আয়" : "খরচ"))}${x.biz ? ` <span class="tag">${esc(x.biz)}</span>` : ""}<div class="sub">${d10(x.date)}${x.note ? " · " + esc(x.note) : ""}</div></div><span class="amt ${x.kind === "income" ? "inc" : "exp"}">${x.kind === "income" ? "+" : "−"}${BD.tk(x.amount)}</span><button class="x" data-del="money:${x.id}">✕</button></li>`).join("") || '<li class="empty">কিছু নেই। মায়া/রাফিকে বললেই লিখে রাখবে, যেমন "আজ ৩০০ টাকা রিকশা ভাড়া দিলাম"।</li>'}</ul></div>`;
+  },
+  biz() {
+    const names = Object.keys(V().biz);
+    return (names.length ? names.map(n => {
+      const b = V().biz[n]; const m = BD.moneySummary("month", n), a = BD.moneySummary("all", n);
+      const tasks = V().tasks.filter(t => !t.done && t.biz === n);
+      const groups = {}; (b.items || []).forEach(i => (groups[i.kind] = groups[i.kind] || []).push(i));
+      const KB = { plan: "📋 প্ল্যান", goal: "🎯 লক্ষ্য", data: "📊 ডেটা", result: "📈 ফলাফল", idea: "💡 আইডিয়া", problem: "⚠️ সমস্যা", note: "📝 নোট" };
+      return `<div class="card"><h3>🏪 ${esc(n)}</h3>${b.about ? `<div class="sub" style="color:var(--muted)">${esc(b.about)}</div>` : ""}
+        <div class="stats" style="margin-top:10px"><div class="stat"><small>এই মাসে আয়</small><b class="inc">${BD.tk(m.inc)}</b></div><div class="stat"><small>এই মাসে খরচ</small><b class="exp">${BD.tk(m.exp)}</b></div><div class="stat"><small>মোট লাভ</small><b>${BD.tk(a.net)}</b></div></div>
+        ${Object.keys(KB).filter(k => groups[k]).map(k => `<details ${k === "plan" ? "open" : ""}><summary>${KB[k]} (${groups[k].length})</summary><ul class="list">${groups[k].slice().reverse().map(i => `<li><div class="grow">${esc(i.t)}<div class="sub">${d10(i.ts)}</div></div><button class="x" data-bizdel="${esc(n)}|${i.id}">✕</button></li>`).join("")}</ul></details>`).join("")}
+        ${tasks.length ? `<details open><summary>📝 খোলা কাজ (${tasks.length})</summary><ul class="list">${tasks.map(t => `<li><div class="grow">${esc(t.t)}</div></li>`).join("")}</ul></details>` : ""}
+        <div class="row"><select data-bk="${esc(n)}">${Object.entries(KB).map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select><input data-bt="${esc(n)}" placeholder="নতুন কিছু লেখো"></div>
+        <button class="btn sec" data-badd="${esc(n)}">যোগ করো</button></div>`;
+    }).join("") : '<div class="card empty">এখনো কোনো ব্যবসা নেই। মায়া/রাফিকে তোমার ব্যবসার কথা বলো, ওরা এখানে খাতা খুলে দেবে।</div>') +
+    `<div class="card"><h3>নতুন ব্যবসা</h3><div class="row"><input id="bn" placeholder="নাম"><input id="ba" placeholder="কী নিয়ে (ছোট করে)"></div><button class="btn" id="badd">খাতা খোলো</button></div>`;
+  },
+  invest() {
+    const L = V().invest; let tot = 0, cur = 0; L.forEach(x => { tot += x.amount; cur += x.value || x.amount; });
+    return `<div class="stats"><div class="stat"><small>মোট দিয়েছ</small><b>${BD.tk(tot)}</b></div><div class="stat"><small>এখনকার মূল্য</small><b>${BD.tk(cur)}</b></div><div class="stat"><small>লাভ/ক্ষতি</small><b class="${cur >= tot ? "inc" : "exp"}">${cur >= tot ? "+" : "−"}${BD.tk(Math.abs(cur - tot))}</b></div></div>
+    <div class="card"><h3>বিনিয়োগ</h3><ul class="list">${L.slice().reverse().map(x => `<li><div class="grow">${esc(x.name)}${x.kind ? ` <span class="tag">${esc(x.kind)}</span>` : ""}<div class="sub">${d10(x.date)}${x.note ? " · " + esc(x.note) : ""}</div></div><span class="amt">${BD.tk(x.amount)}${x.value ? `<div class="sub">এখন ${BD.tk(x.value)}</div>` : ""}</span><button class="x" data-val="${x.id}" title="এখনকার মূল্য">✎</button><button class="x" data-del="invest:${x.id}">✕</button></li>`).join("") || '<li class="empty">কিছু নেই</li>'}</ul></div>
+    <div class="card"><h3>নতুন বিনিয়োগ</h3><div class="row"><input id="in" placeholder="কী (সঞ্চয়পত্র, শেয়ার…)"><input id="ia" inputmode="decimal" placeholder="টাকা"></div><div class="row"><input id="id" type="date"><input id="io" placeholder="নোট"></div><button class="btn" id="iadd">যোগ করো</button></div>`;
+  },
+  reports() {
+    if (openReport) { const r = V().reports.find(x => x.id === openReport); if (r) return `<button class="chip" id="rback">← সব রিপোর্ট</button><div class="card" style="margin-top:10px"><h3>${esc(r.title)}</h3><div class="sub" style="color:var(--muted);font-size:13px">${d10(r.ts)}${r.goal ? " · লক্ষ্য: " + esc(r.goal) : ""}</div><div class="report">${md(r.text)}</div></div>`; }
+    return `<div class="card"><h3>নতুন রিসার্চ</h3><input id="rt" placeholder="কী নিয়ে? যেমন: ঢাকায় অনলাইন কাপড়ের ব্যবসা"><input id="rg" style="margin-top:8px" placeholder="তোমার লক্ষ্য (ইচ্ছা হলে)"><button class="btn" id="radd">🔬 রিসার্চ করো</button><div class="msg" id="rmsg"></div></div>
+    <div class="card"><h3>সব রিপোর্ট</h3><ul class="list">${V().reports.slice().reverse().map(r => `<li><div class="grow"><a href="#r=${r.id}" style="color:var(--text)">${esc(r.title)}</a><div class="sub">${d10(r.ts)}</div></div><button class="x" data-del="reports:${r.id}">✕</button></li>`).join("") || '<li class="empty">এখনো নেই। মায়াকে বলো "এটা নিয়ে রিসার্চ করো"।</li>'}</ul></div>`;
+  },
+  tasks() {
+    const T = V().tasks; const open = T.filter(t => !t.done), done = T.filter(t => t.done).slice(-20);
+    const li = (t) => `<li><input type="checkbox" style="width:20px;height:20px" data-done="${t.id}" ${t.done ? "checked" : ""}><div class="grow" style="${t.done ? "text-decoration:line-through;color:var(--muted)" : ""}">${esc(t.t)}<div class="sub">${t.due ? "⏰ " + esc(t.due) : ""}${t.biz ? " · " + esc(t.biz) : ""}</div></div><button class="x" data-del="tasks:${t.id}">✕</button></li>`;
+    return `<div class="card"><h3>খোলা কাজ (${open.length})</h3><ul class="list">${open.slice().reverse().map(li).join("") || '<li class="empty">কোনো কাজ বাকি নেই 🎉</li>'}</ul><div class="row"><input id="tt" placeholder="নতুন কাজ"><input id="td" placeholder="কবে (ইচ্ছা হলে)"></div><button class="btn" id="tadd">যোগ করো</button></div>
+    ${done.length ? `<div class="card"><details><summary>শেষ হওয়া কাজ</summary><ul class="list">${done.reverse().map(li).join("")}</ul></details></div>` : ""}`;
+  },
+  life() {
+    const L = V().life.slice().sort((a, b) => String(a.period).localeCompare(String(b.period)) || a.ts - b.ts);
+    return `<div class="card"><h3>📖 আমার জীবনের গল্প</h3><p class="sub" style="color:var(--muted);font-size:14px;margin:0 0 6px">মায়া/রাফির সাথে ছোটবেলা থেকে এখন পর্যন্ত যা শেয়ার করবে, ওরা এখানে গুছিয়ে রাখবে আর সারাজীবন মনে রাখবে।</p><ul class="list">${L.map(x => `<li><div class="grow">${x.period ? `<span class="tag">${esc(x.period)}</span>` : ""}${esc(x.t)}</div><button class="x" data-del="life:${x.id}">✕</button></li>`).join("") || '<li class="empty">এখনো কিছু নেই। মায়াকে বলো "আমার ছোটবেলার গল্প শোনো"।</li>'}</ul>
+    <div class="row"><input id="lp" placeholder="কখন (শৈশব, ২০১৮…)"><span></span></div><textarea id="lt" style="margin-top:8px" placeholder="গল্পটা লেখো"></textarea><button class="btn" id="ladd">যোগ করো</button></div>
+    <div class="card"><h3>📒 খাতা (ছোট ছোট কথা)</h3><ul class="list">${V().memory.slice().reverse().map(m => `<li><div class="grow">${esc(m.t)}</div><button class="x" data-del="memory:${m.id}">✕</button></li>`).join("") || '<li class="empty">খালি</li>'}</ul></div>`;
+  },
+  lang() {
+    const L = V().lang || {}, R = V().reminders || {};
+    const box = (k, name) => { const x = L[k] || {}; const ls = V().lessons.filter(l => l.lang === k).slice(-15).reverse();
+      return `<div class="card"><h3>${name}</h3><div>লেভেল: <b>${esc(x.level || "শুরু")}</b></div><div>পরের পড়া: ${esc(x.next || "-")}</div>${R[k] ? `<div>⏰ প্রতিদিন ${esc(R[k].time)}</div>` : ""}
+      <details ${ls.length ? "open" : ""}><summary>যা শিখেছি (${V().lessons.filter(l => l.lang === k).length})</summary><ul class="list">${ls.map(l => `<li><div class="grow">${esc(l.learned)}<div class="sub">${d10(l.ts)}</div></div></li>`).join("") || '<li class="empty">এখনো ক্লাস হয়নি</li>'}</ul></details></div>`; };
+    return `<div class="card"><p style="margin:0;font-size:15px;line-height:1.6">মায়া বা রাফিকে বলো <b>"ইংরেজি ক্লাস শুরু করো"</b> বা <b>"চাইনিজ শেখাও"</b>। প্রতিদিন নির্দিষ্ট সময়ে ক্লাস চাইলে বলো <b>"প্রতিদিন রাত ৯টায় ক্লাসের রিমাইন্ডার দাও"</b>, তোমার Google Calendar এ বসে যাবে।</p>${R.both ? `<p>⏰ প্রতিদিন ${esc(R.both.time)} (দুটো ভাষা)</p>` : ""}</div>` + box("en", "🇬🇧 ইংরেজি") + box("zh", "🇨🇳 চাইনিজ");
+  },
+  more() {
+    return `<div class="card"><h3>ব্যাকআপ</h3><p style="font-size:14px;color:var(--muted)">Google যুক্ত থাকলে সব কিছু তোমার Google Drive এর একটা লুকানো অ্যাপ-ফোল্ডারে সেভ থাকে (শুধু এই অ্যাপ পড়তে পারে)। চাইলে নিজের কাছে একটা কপিও রাখতে পারো।</p><button class="btn sec" id="exp">⬇️ সব ডেটা ডাউনলোড (JSON)</button></div>
+    <div class="card"><h3>🔐 পাসওয়ার্ড</h3><p style="font-size:14px;line-height:1.6;margin:0">নিরাপত্তার জন্য বন্ধু অ্যাপ কোনো পাসওয়ার্ড, পিন বা OTP রাখে না। এগুলো রাখো iPhone এর <b>Passwords</b> অ্যাপে বা <b>Google Password Manager</b> এ। ওগুলো Face ID দিয়ে তালা দেওয়া থাকে।</p></div>`;
+  },
+};
+
+function render() {
+  document.querySelectorAll(".tab").forEach(b => b.classList.toggle("on", b.dataset.t === tab));
+  $("#view").innerHTML = VIEWS[tab](); bind(); paintSync();
+}
+function bind() {
+  const on = (sel, fn) => { const e = $(sel); if (e) e.onclick = fn; };
+  document.querySelectorAll("[data-del]").forEach(b => b.onclick = () => { if (!confirm("মুছে ফেলবো?")) return; const [a, id] = b.dataset.del.split(":"); remove(a, id); });
+  document.querySelectorAll("[data-bizdel]").forEach(b => b.onclick = () => { if (!confirm("মুছে ফেলবো?")) return; const [n, id] = b.dataset.bizdel.split("|"); const B = V().biz[n]; B.items = B.items.filter(i => i.id !== id); V().removed.push(id); BD.save(); render(); });
+  document.querySelectorAll("[data-done]").forEach(c => c.onchange = () => { const t = V().tasks.find(x => x.id === c.dataset.done); t.done = c.checked; t.ts = Date.now(); BD.save(); render(); });
+  document.querySelectorAll("[data-val]").forEach(b => b.onclick = () => { const it = V().invest.find(x => x.id === b.dataset.val); const v = BD.num(prompt("এখনকার মূল্য কত টাকা?", it.value || it.amount)); if (v > 0) { it.value = v; it.ts = Date.now(); BD.save(); render(); } });
+  document.querySelectorAll("[data-badd]").forEach(b => b.onclick = () => { const n = b.dataset.badd; const t = document.querySelector(`[data-bt="${CSS.escape(n)}"]`).value.trim(); const k = document.querySelector(`[data-bk="${CSS.escape(n)}"]`).value; if (!t) return; if (BD.secretCheck(t)) return alert("পাসওয়ার্ড জাতীয় কিছু এখানে রাখা যাবে না।"); V().biz[n].items.push({ id: BD.uid(), ts: Date.now(), kind: k, t }); BD.save(); render(); });
+  const per = $("#per"); if (per) per.onchange = () => { period = per.value; render(); };
+  on("#madd", () => { const a = BD.num($("#ma").value); if (!(a > 0)) return $("#ma").focus(); V().money.push({ id: BD.uid(), ts: Date.now(), date: $("#md").value ? BD.dateOf($("#md").value) : Date.now(), kind: $("#mk").value, amount: a, cat: $("#mc").value.trim(), note: $("#mn").value.trim(), biz: $("#mb").value }); BD.save(); render(); });
+  on("#badd", () => { const n = $("#bn").value.trim(); if (!n) return; if (!V().biz[n]) V().biz[n] = { name: n, about: $("#ba").value.trim(), items: [] }; BD.save(); render(); });
+  on("#iadd", () => { const a = BD.num($("#ia").value), n = $("#in").value.trim(); if (!n || !(a > 0)) return; V().invest.push({ id: BD.uid(), ts: Date.now(), date: $("#id").value ? BD.dateOf($("#id").value) : Date.now(), name: n, amount: a, kind: "", note: $("#io").value.trim(), value: 0 }); BD.save(); render(); });
+  on("#tadd", () => { const t = $("#tt").value.trim(); if (!t) return; V().tasks.push({ id: BD.uid(), ts: Date.now(), t, due: $("#td").value.trim(), biz: "", done: false }); BD.save(); render(); });
+  on("#ladd", () => { const t = $("#lt").value.trim(); if (!t) return; if (BD.secretCheck(t)) return alert("পাসওয়ার্ড জাতীয় কিছু এখানে রাখা যাবে না।"); V().life.push({ id: BD.uid(), ts: Date.now(), period: $("#lp").value.trim(), t, by: "me" }); BD.save(); render(); });
+  on("#rback", () => { location.hash = ""; openReport = null; render(); });
+  on("#radd", async () => { const t = $("#rt").value.trim(); if (!t) return; const b = $("#radd"); b.disabled = true;
+    try { const r = await BD.research(t, $("#rg").value.trim(), st => $("#rmsg").textContent = "🔬 " + st + "…"); location.hash = "r=" + r.id; }
+    catch (e) { $("#rmsg").textContent = e.message === "QUOTA" ? "আজকের ফ্রি সীমা শেষ, পরে চেষ্টা করো।" : "সমস্যা: " + e.message; b.disabled = false; } });
+  on("#exp", () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(V(), null, 2)], { type: "application/json" })); a.download = "bondhu-backup-" + new Date().toISOString().slice(0, 10) + ".json"; a.click(); });
+}
+function fromHash() { const m = location.hash.match(/r=([\w]+)/); if (m) { tab = "reports"; openReport = m[1]; } }
+window.addEventListener("hashchange", () => { fromHash(); render(); });
+BD.onChange(() => render());
+fromHash(); render();
+BD.sync().then(() => { paintSync(); });
+</script>
+</body>
+</html>
