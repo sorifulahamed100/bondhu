@@ -513,11 +513,10 @@ const gFull = () => gReady() && BD.hasScope("drive.appdata") && BD.hasScope("cal
 const gOnce = () => { try { const sc = localStorage.getItem("bondhu.gscope") || ""; return sc.includes("drive.appdata") && sc.includes("calendar.events") && sc.includes("gmail"); } catch { return false; } };
 let gAsking = false;
 try { if (!localStorage.getItem("bondhu.gscope")) { const o = JSON.parse(localStorage.getItem("bondhu.gtok") || "null"); if (o && o.scope) localStorage.setItem("bondhu.gscope", o.scope); } } catch {}
-document.addEventListener("pointerdown", e => { if (e.target.closest && e.target.closest("#gBtn")) return; gRenew(); }, true);
 let gTok = (() => { try { const t = JSON.parse(localStorage.getItem("bondhu.gtok") || "null"); return t && t.exp > Date.now() + 60000 ? t : null; } catch { return null; } })();
 let gClient = null;
 function gReady() { return !!(gTok && gTok.exp > Date.now() + 30000); }
-function paintG() { const b = $("#gBtn"); if (!b) return; b.classList.toggle("on", gFull()); b.textContent = gFull() ? "✅ Google" : "🔗 Google"; }
+function paintG() { const b = $("#gBtn"); if (!b) return; b.classList.toggle("on", gFull()); b.textContent = gFull() ? "✅ Google" : gOnce() ? "🔄 Google" : "🔗 Google"; }
 function gConnect(silent) {
   if (silent !== true) silent = false;
   if (!window.google?.accounts?.oauth2) { if (!silent) setStatus("Google লোড হচ্ছে, একটু পরে আবার চাপো"); return; }
@@ -539,8 +538,8 @@ function gConnect(silent) {
   // Once he has said yes, never show the full consent screen again; Google renews quietly.
   gClient.requestAccessToken({ prompt: (gFull() || gOnce()) ? "" : "consent" });
 }
-// Token lasts 1 hour. Renew it quietly on his next tap, so he never has to press 🔗 Google again.
-function gRenew() { if (gOnce() && !gReady()) gConnect(true); }
+// Token lasts 1 hour. Once he has said yes, one tap on 🔄 Google renews it with no consent page.
+// (Never renew from a call tap: the popup steals the tap and the call has no sound.)
 const NEED_G = "Google যুক্ত নেই বা সময় শেষ। শরিফুলকে বলো অ্যাপের উপরে 🔗 Google বোতামে একবার চাপ দিতে, তারপর আবার চেষ্টা করবে।";
 async function gFetch(url, opt = {}) {
   if (!gReady()) throw new Error("NOG");
@@ -908,10 +907,9 @@ function endedCleanup(force) {
 }
 
 // ---------- events ----------
-for (const k in cards) cards[k].addEventListener("click", () => { gRenew(); ensureAudio(); if (active === k) hangup(); else call(k, "tap"); });
+for (const k in cards) cards[k].addEventListener("click", () => { ensureAudio(); if (active === k) hangup(); else call(k, "tap"); });
 hangBtn.addEventListener("click", () => hangup());
 $("#start").addEventListener("click", async () => {
-  gRenew();
   $("#start").hidden = true;
   ensureAudio();
   try { const s = await navigator.mediaDevices.getUserMedia({ audio: true }); s.getTracks().forEach(t => t.stop()); } catch {}
@@ -936,7 +934,7 @@ function renderMem() {
   });
 }
 $("#gBtn").onclick = () => gConnect(false);
-document.addEventListener("visibilitychange", () => { if (!document.hidden) paintG(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) paintG(); }); setInterval(paintG, 60000);
 for (const [who, id] of [["maya", "#vMaya"], ["rafi", "#vRafi"]]) {
   const sel = $(id); VOICES[who].forEach((v, i) => { const o = document.createElement("option"); o.value = v; o.textContent = (i + 1) + ". " + v; sel.appendChild(o); });
   sel.value = voices[who]; sel.onchange = () => { voices[who] = sel.value; store.set("voices", voices); };
