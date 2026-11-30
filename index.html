@@ -588,6 +588,7 @@ async function call(who, how) {
       onError: (msg) => {
         if (my !== seq) return;
         if (msg === "QUOTA") { addLog("s", "আজকের ফ্রি সীমা শেষ"); setStatus("আজকের ফ্রি সীমা শেষ হয়ে গেছে। কাল আবার কথা বলা যাবে।"); }
+        else if (/API key/i.test(msg)) { addLog("s", "key কাজ করছে না"); setStatus("Gemini key ঠিক নেই। 📒 খাতা খুলে নিচে সঠিক key বসাও।"); }
         else addLog("s", "সমস্যা: " + msg);
       },
       onModeChange: ({ mode: m }) => {
