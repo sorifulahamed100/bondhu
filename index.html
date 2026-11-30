@@ -210,7 +210,7 @@ function startWake() {
     setStatus("এই ব্রাউজারে নাম ধরে ডাকা চলে না।<br><b>মায়া</b> বা <b>রাফির</b> ছবিতে চাপ দাও।");
     return;
   }
-  if (recRunning || active || connecting) return;
+  if (recRunning || active || connecting || conv || busy) return;
   rec = new SR();
   rec.lang = "bn-BD"; rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 3;
   rec.onstart = () => { recRunning = true; setStatus('শুনছি… <b>"মায়া"</b> বা <b>"রাফি"</b> বলে ডাকো'); };
@@ -231,7 +231,7 @@ function startWake() {
   };
   rec.onend = () => {
     recRunning = false;
-    if (wantWake && !active && !connecting) setTimeout(() => { if (wantWake && !active && !connecting) startWake(); }, 350);
+    if (wantWake && !active && !connecting && !conv) setTimeout(() => { if (wantWake && !active && !connecting) startWake(); }, 350);
   };
   try { rec.start(); } catch { recRunning = false; }
 }
@@ -249,6 +249,7 @@ function stopWake() {
 
 // ---------- conversation ----------
 let conv = null, active = null, mode = null, connecting = false, idleTimer = null, thisTalk = [], pendingSwitch = null;
+const seenIds = new Set();
 function memoryText() {
   const lines = memory.map(m => "- " + m.t).join("\n");
   const prev = lastTalk.slice(-12).map(x => (x.role === "user" ? myName : AGENTS[x.who].name) + ": " + x.text).join("\n");
@@ -263,21 +264,26 @@ function bumpIdle() {
     else bumpIdle();
   }, IDLE_END_MS);
 }
+let seq = 0;             // every call gets its own number; old calls are ignored
+let busy = false;        // true while starting or ending a call
 async function call(who, how) {
-  if (connecting) return;
-  if (active === who) return;
-  if (active) { pendingSwitch = who; await hangup(true); return; }
+  if (busy || connecting) return;
+  if (active === who && conv) return;
+  if (active || conv) { pendingSwitch = who; await hangup(); return; }
+  busy = true;
+  const my = ++seq;
   connecting = true; active = who; mode = null; paintCards();
   setStatus(`<b>${AGENTS[who].name}</b>-কে ডাকছি…`);
   heardEl.textContent = "";
   await stopWake();
-  thisTalk = [];
+  thisTalk = []; seenIds.clear();
   addLog("s", `${AGENTS[who].name}-এর সাথে কথা শুরু`);
   try {
-    conv = await ElevenLabsClient.Conversation.startSession({
+    const c = await ElevenLabsClient.Conversation.startSession({
       agentId: AGENTS[who].id,
       connectionType: "webrtc",
       useWakeLock: true,
+      stripAudioTags: true,
       clientTools: {
         save_memory: async ({ fact }) => {
           const f = String(fact || "").trim();
@@ -288,55 +294,67 @@ async function call(who, how) {
         },
       },
       onConnect: () => {
+        if (my !== seq) return;
         connecting = false;
         setStatus(`<b>${AGENTS[who].name}</b>-এর সাথে কথা হচ্ছে`);
-        try { conv.sendContextualUpdate(memoryText()); } catch {}
         bumpIdle();
       },
-      onDisconnect: () => endedCleanup(),
-      onError: (msg) => { addLog("s", "সমস্যা: " + msg); },
+      onDisconnect: () => { if (my === seq) endedCleanup(); },
+      onError: (msg) => { if (my === seq) addLog("s", "সমস্যা: " + msg); },
       onModeChange: ({ mode: m }) => {
+        if (my !== seq) return;
         mode = m; paintCards();
         if (active) setStatus(m === "speaking" ? `<b>${AGENTS[active].name}</b> বলছে…` : `<b>${AGENTS[active].name}</b> শুনছে…`);
         bumpIdle();
       },
       onMessage: (p) => {
+        if (my !== seq) return;
         const role = p.role || (p.source === "user" ? "user" : "agent");
+        const key = role + ":" + p.event_id;
+        if (p.event_id != null) { if (seenIds.has(key)) return; seenIds.add(key); }
         const text = (p.message || "").replace(/\[[^\]]{1,30}\]/g, "").trim();
         if (!text) return;
         addLog(role === "user" ? "u" : "a", text);
-        thisTalk.push({ who: active || who, role: role === "user" ? "user" : "agent", text });
+        thisTalk.push({ who, role: role === "user" ? "user" : "agent", text });
         if (role === "user") {
           bumpIdle();
           const other = who === "maya" ? "rafi" : "maya";
-          if (findName(text) === other && SWITCH_WORDS.test(text)) { pendingSwitch = other; setTimeout(() => hangup(true), 300); }
-          else if (BYE_WORDS.test(text)) { setTimeout(() => { if (conv) hangup(); }, 6000); }
+          if (findName(text) === other && SWITCH_WORDS.test(text)) { pendingSwitch = other; setTimeout(() => { if (my === seq) hangup(); }, 1500); }
+          else if (BYE_WORDS.test(text)) { setTimeout(() => { if (my === seq && conv) hangup(); }, 6000); }
         }
       },
     });
+    if (my !== seq) { try { await c.endSession(); } catch {} return; }
+    conv = c;
+    try { conv.sendContextualUpdate(memoryText()); } catch {}
   } catch (e) {
-    connecting = false;
-    addLog("s", "ডাকতে পারলাম না: " + (e && e.message || e));
-    setStatus("ডাকতে পারলাম না। ইন্টারনেট আর মাইক্রোফোনের অনুমতি দেখে আবার চেষ্টা করো।");
-    active = null; conv = null; paintCards();
-    setTimeout(startWake, 1500);
+    if (my === seq) {
+      connecting = false;
+      addLog("s", "ডাকতে পারলাম না: " + (e && e.message || e));
+      setStatus("ডাকতে পারলাম না। ইন্টারনেট আর মাইক্রোফোনের অনুমতি দেখে আবার চেষ্টা করো।");
+      active = null; conv = null; paintCards();
+      setTimeout(startWake, 1500);
+    }
+  } finally {
+    busy = false;
   }
 }
-async function hangup(isSwitch) {
+async function hangup() {
   clearTimeout(idleTimer);
   const c = conv; conv = null;
+  seq++;                       // the old call can no longer change anything
+  endedCleanup(true);
   if (c) { try { await c.endSession(); } catch {} }
-  endedCleanup(isSwitch);
 }
-function endedCleanup() {
-  if (!active && !connecting && !conv) return;
+function endedCleanup(force) {
+  if (!force && !active && !connecting && !conv) return;
   clearTimeout(idleTimer);
-  if (thisTalk.length) { lastTalk = thisTalk.slice(-12); store.set("lastTalk", lastTalk); }
+  if (thisTalk.length) { lastTalk = thisTalk.slice(-12); store.set("lastTalk", lastTalk); thisTalk = []; }
   if (active) addLog("s", `${AGENTS[active].name}-এর সাথে কথা শেষ`);
   conv = null; active = null; mode = null; connecting = false; paintCards();
   const next = pendingSwitch; pendingSwitch = null;
-  if (next) setTimeout(() => call(next, "switch"), 400);
-  else setTimeout(startWake, 600);
+  if (next) setTimeout(() => call(next, "switch"), 700);
+  else setTimeout(startWake, 800);
 }
 
 // ---------- events ----------
