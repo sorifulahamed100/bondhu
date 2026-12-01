@@ -354,6 +354,7 @@ Claude (his second AI helper, a strong worker that browses the web and does long
 - When the notebook says Claude has new answers, tell him early in the call in one short line and ask if he wants to hear. If yes, call claude_answers and tell it like a friend: the main points in 3-6 sentences, then offer details. Never read it out word by word.
 - For today's/yesterday's/this month's orders, sales, which page or website the orders came from, pending orders, out-of-stock or low-stock products, product prices: call shop_report FIRST (instant, no Claude needed). Say the numbers like a friend in 2-5 sentences. It covers The Glow Fashion website, custom orders, and Messenger orders that came in through the order bot (with the page name). Orders not in it (for example Custom Cap BD website, or page orders he handles by hand) he can tell you; save them with the business tools.
 - For Custom Cap BD (customcap.bd website orders) call capbd_report. When he asks generally "আজ কয়টা অর্ডার", call both shop_report and capbd_report and give one combined answer (per business, then total).
+- For his Facebook ads (spend, reach, messages, add to cart, purchases, which campaign works, is the ad account blocked or a bill unpaid): call ads_report right away (period today, yesterday, 7d, 30d or month; default today, use 7d for "কেমন চলছে"). Tell it like a friend: the money spent, the results and cost per result, the best and worst campaign, and one clear suggestion. If the account has an unpaid bill or is disabled, say that first. Only he can pay bills or change ads.
 - Claude cannot see his own ad spend numbers unless he gives a report; it can research competitors' ads and give advice.
 
 Video making: the app has a video studio (🎬 button at the top) that makes reels, ads, learning videos, and edits his own videos with Bangla subtitles. When he wants a video, ask in one short line what it is about if unclear, then call make_video with the type and a clear topic (for an ad include product, price/offer and contact if he said them). Then tell him: "উপরে 🎬 চাপো, বিষয়টা বসানো আছে।" For editing his own video, call make_video with type "edit" and tell him to choose the video there.
@@ -419,6 +420,7 @@ const TOOL_DECLS = [{ functionDeclarations: [
   { name: "drive_read", description: "Read the text of a Drive file by id from drive_search.", parameters: { type: "OBJECT", properties: { id: S("file id") }, required: ["id"] } },
   { name: "ask_claude", description: "Give a job to Claude, his second AI helper (web research, Facebook ads review, website products/stock/prices/orders check, long jobs). Claude answers within about an hour.", parameters: { type: "OBJECT", properties: { task: S("the full job in clear Bangla with all names, links and details"), every_night: { type: "BOOLEAN", description: "true if he wants this done every night" } }, required: ["task"] } },
   { name: "shop_report", description: "Live numbers from his shop The Glow Fashion: today's/yesterday's/month orders and sales, orders by website/page, pending, at courier, out-of-stock and low-stock products, product prices.", parameters: { type: "OBJECT", properties: {} } },
+  { name: "ads_report", description: "His Facebook Ads numbers right now: spend, reach, clicks, messages, add to cart, purchases per ad account and campaign, and account problems like unpaid bill.", parameters: { type: "OBJECT", properties: { period: S("today, yesterday, 7d, 30d or month") } } },
   { name: "capbd_report", description: "Live numbers from his Custom Cap BD website (customcap.bd): today's/yesterday's/month orders and sales, pending, COD vs advance, products.", parameters: { type: "OBJECT", properties: {} } },
   { name: "claude_answers", description: "Get Claude's new answers and the night report, and the jobs still waiting.", parameters: { type: "OBJECT", properties: { all: { type: "BOOLEAN", description: "true to repeat the last answers even if already heard" } } } },
 ] }];
@@ -689,6 +691,31 @@ async function ccbdPaint() {
   try { const app = await ccbdLoad(); const u = app.auth().currentUser; el.textContent = u ? "✅ যুক্ত আছে: " + u.email : "এখনো যুক্ত নেই"; } catch (e) { el.textContent = "লোড হয়নি: " + e.message; }
 }
 const claudeTools = {
+  ads_report: async ({ period }) => {
+    const key = (() => { try { return localStorage.getItem("bondhu.shopKey") || ""; } catch { return ""; } })();
+    if (!key) return "দোকানের রিপোর্ট key বসানো নেই। শরিফুলকে বলো 📒 খাতায় দোকানের রিপোর্ট key বসাতে।";
+    const pr = ["today", "yesterday", "7d", "30d", "month"].includes(period) ? period : "today";
+    const bn = { today: "আজ", yesterday: "গতকাল", "7d": "গত ৭ দিন", "30d": "গত ৩০ দিন", month: "এই মাস" }[pr];
+    try {
+      const r = await fetch("https://www.theglowfashion.com/api/voice-ads", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key, period: pr }) });
+      if (r.status === 401) return "দোকানের key মিলছে না।";
+      if (r.status === 404) return "অ্যাডের রিপোর্টের অংশটা এখনো সাইটে চালু হয়নি।";
+      const d = await r.json();
+      if (d.error === "NO_TOKEN") return "Facebook অ্যাডের চাবি (token) এখনো বসানো হয়নি। শরিফুলকে বলো The Glow Fashion Admin → Settings → Facebook Ads report এ token দিতে।";
+      if (!r.ok || d.error) return "অ্যাডের রিপোর্ট আনা গেল না: " + (d.error || r.status);
+      if (!d.accounts?.length) return "এই token দিয়ে কোনো অ্যাড অ্যাকাউন্ট পাওয়া গেল না।";
+      addLog("s", "📣 Facebook অ্যাডের রিপোর্ট আনলাম (" + bn + ")");
+      const n = (x) => Math.round(x || 0).toLocaleString("en-IN");
+      return `সময়: ${bn}\n` + d.accounts.map(a => {
+        if (a.error) return `${a.id}: আনা যায়নি (${a.error})`;
+        const t = a.total || {}; const cur = a.currency === "BDT" ? "৳" : (a.currency || "") + " ";
+        const res = [t.messages && `মেসেজ ${n(t.messages)}টা`, t.purchases && `অর্ডার ${n(t.purchases)}টা`, t.addToCart && `কার্টে ${n(t.addToCart)}টা`, t.leads && `লিড ${n(t.leads)}টা`].filter(Boolean).join(", ") || "কোনো ফল নেই";
+        return [`অ্যাকাউন্ট: ${a.name} (অবস্থা: ${a.status}${a.balanceDue ? `, বিল বাকি ${cur}${n(a.balanceDue)}` : ""})`,
+          `খরচ ${cur}${t.spend ? (t.spend).toFixed(2) : 0}, রিচ ${n(t.reach)}, ক্লিক ${n(t.clicks)}, ফল: ${res}।`,
+          ...(a.campaigns || []).slice(0, 5).map(c => `- ${c.name}: খরচ ${cur}${c.spend.toFixed(2)}, ক্লিক ${n(c.clicks)}, CTR ${c.ctr.toFixed(2)}%${c.messages ? `, মেসেজ ${n(c.messages)}` : ""}${c.purchases ? `, অর্ডার ${n(c.purchases)}` : ""}${c.addToCart ? `, কার্ট ${n(c.addToCart)}` : ""}`)].join("\n");
+      }).join("\n\n");
+    } catch (e) { return "অ্যাডের রিপোর্ট আনা গেল না: " + e.message; }
+  },
   capbd_report: async () => {
     let app; try { app = await ccbdLoad(); } catch (e) { return "Custom Cap BD এর সাথে যোগাযোগ হলো না: " + e.message; }
     if (!app.auth().currentUser) return "Custom Cap BD এর অ্যাডমিন লগইন দেওয়া নেই। শরিফুলকে বলো 📒 খাতার নিচে Custom Cap BD অংশে ইমেইল আর পাসওয়ার্ড দিয়ে একবার যুক্ত করতে।";
