@@ -146,6 +146,12 @@ header h1{margin-right:auto}
     <h3 style="font-size:17px">দোকানের রিপোর্ট key</h3>
     <p class="small">The Glow Fashion এর Admin → Settings এ "Voice report key" তে যা দিয়েছ, হুবহু সেটাই এখানে দাও। তখন মায়া আজকের অর্ডার, বিক্রি আর স্টক বলতে পারবে।</p>
     <div class="row"><input id="shopKeyIn" type="password" placeholder="key এখানে পেস্ট করো"><button class="btn" id="saveShopKey">সেভ</button></div>
+    <hr>
+    <h3 style="font-size:17px">Custom Cap BD অ্যাডমিন লগইন</h3>
+    <p class="small">customcap.bd/admin.html এ যে ইমেইল আর পাসওয়ার্ড দিয়ে ঢোকো, সেটা এখানে একবার দাও। পাসওয়ার্ড অ্যাপ নিজে রাখে না, শুধু Firebase এর লগইন থাকে। তখন মায়া Custom Cap BD এর অর্ডারও বলতে পারবে।</p>
+    <p class="small" id="ccbdState"></p>
+    <div class="row"><input id="ccbdEmail" type="email" placeholder="ইমেইল" autocomplete="username"></div>
+    <div class="row"><input id="ccbdPass" type="password" placeholder="পাসওয়ার্ড" autocomplete="current-password"><button class="btn" id="ccbdLogin">যুক্ত করো</button></div>
   </div>
 </div>
 
@@ -346,6 +352,7 @@ Claude (his second AI helper, a strong worker that browses the web and does long
 - If he wants it done every night, set every_night to true.
 - When the notebook says Claude has new answers, tell him early in the call in one short line and ask if he wants to hear. If yes, call claude_answers and tell it like a friend: the main points in 3-6 sentences, then offer details. Never read it out word by word.
 - For today's/yesterday's/this month's orders, sales, which page or website the orders came from, pending orders, out-of-stock or low-stock products, product prices: call shop_report FIRST (instant, no Claude needed). Say the numbers like a friend in 2-5 sentences. It covers The Glow Fashion website, custom orders, and Messenger orders that came in through the order bot (with the page name). Orders not in it (for example Custom Cap BD website, or page orders he handles by hand) he can tell you; save them with the business tools.
+- For Custom Cap BD (customcap.bd website orders) call capbd_report. When he asks generally "আজ কয়টা অর্ডার", call both shop_report and capbd_report and give one combined answer (per business, then total).
 - Claude cannot see his own ad spend numbers unless he gives a report; it can research competitors' ads and give advice.
 
 Video making: the app has a video studio (🎬 button at the top) that makes reels, ads, learning videos, and edits his own videos with Bangla subtitles. When he wants a video, ask in one short line what it is about if unclear, then call make_video with the type and a clear topic (for an ad include product, price/offer and contact if he said them). Then tell him: "উপরে 🎬 চাপো, বিষয়টা বসানো আছে।" For editing his own video, call make_video with type "edit" and tell him to choose the video there.
@@ -411,6 +418,7 @@ const TOOL_DECLS = [{ functionDeclarations: [
   { name: "drive_read", description: "Read the text of a Drive file by id from drive_search.", parameters: { type: "OBJECT", properties: { id: S("file id") }, required: ["id"] } },
   { name: "ask_claude", description: "Give a job to Claude, his second AI helper (web research, Facebook ads review, website products/stock/prices/orders check, long jobs). Claude answers within about 2 hours.", parameters: { type: "OBJECT", properties: { task: S("the full job in clear Bangla with all names, links and details"), every_night: { type: "BOOLEAN", description: "true if he wants this done every night" } }, required: ["task"] } },
   { name: "shop_report", description: "Live numbers from his shop The Glow Fashion: today's/yesterday's/month orders and sales, orders by website/page, pending, at courier, out-of-stock and low-stock products, product prices.", parameters: { type: "OBJECT", properties: {} } },
+  { name: "capbd_report", description: "Live numbers from his Custom Cap BD website (customcap.bd): today's/yesterday's/month orders and sales, pending, COD vs advance, products.", parameters: { type: "OBJECT", properties: {} } },
   { name: "claude_answers", description: "Get Claude's new answers and the night report, and the jobs still waiting.", parameters: { type: "OBJECT", properties: { all: { type: "BOOLEAN", description: "true to repeat the last answers even if already heard" } } } },
 ] }];
 
@@ -656,7 +664,53 @@ async function clCheck() {
     return all;
   } catch { return null; }
 }
+// ---------- Custom Cap BD (Netlify + Firebase): read orders with his own admin login ----------
+let ccbdReady = null;
+function ccbdLoad() {
+  if (ccbdReady) return ccbdReady;
+  const add = (src) => new Promise((ok, no) => { const sc = document.createElement("script"); sc.src = src; sc.onload = ok; sc.onerror = () => no(new Error("লোড হয়নি: " + src)); document.head.appendChild(sc); });
+  const SDK = "https://www.gstatic.com/firebasejs/10.12.2/";
+  ccbdReady = (async () => {
+    if (!window.FIREBASE_CONFIG) await add("https://customcap.bd/js/firebase-config.js");
+    if (!window.firebase) await add(SDK + "firebase-app-compat.js");
+    await Promise.all([add(SDK + "firebase-auth-compat.js"), add(SDK + "firebase-firestore-compat.js")]);
+    const app = firebase.apps.find(a => a.name === "ccbd") || firebase.initializeApp(window.FIREBASE_CONFIG, "ccbd");
+    await new Promise(r => { const u = app.auth().onAuthStateChanged(() => { u(); r(); }); });
+    return app;
+  })();
+  ccbdReady.catch(() => { ccbdReady = null; });
+  return ccbdReady;
+}
+async function ccbdPaint() {
+  const el = document.getElementById("ccbdState"); if (!el) return;
+  try { const app = await ccbdLoad(); const u = app.auth().currentUser; el.textContent = u ? "✅ যুক্ত আছে: " + u.email : "এখনো যুক্ত নেই"; } catch (e) { el.textContent = "লোড হয়নি: " + e.message; }
+}
 const claudeTools = {
+  capbd_report: async () => {
+    let app; try { app = await ccbdLoad(); } catch (e) { return "Custom Cap BD এর সাথে যোগাযোগ হলো না: " + e.message; }
+    if (!app.auth().currentUser) return "Custom Cap BD এর অ্যাডমিন লগইন দেওয়া নেই। শরিফুলকে বলো 📒 খাতার নিচে Custom Cap BD অংশে ইমেইল আর পাসওয়ার্ড দিয়ে একবার যুক্ত করতে।";
+    const OFF = 6 * 3600e3, now = Date.now(); const t = new Date(now + OFF);
+    const today = Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate()) - OFF, yest = today - 864e5;
+    const month = Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), 1) - OFF;
+    try {
+      const db = app.firestore();
+      const snap = await db.collection("orders").where("createdAt", ">=", Math.min(month, yest)).orderBy("createdAt", "desc").limit(500).get();
+      const all = snap.docs.map(d => d.data()); const live = all.filter(o => o.status !== "Cancelled");
+      const sum = (l) => l.reduce((a, o) => a + (Number(o.total) || 0), 0);
+      const tO = live.filter(o => o.createdAt >= today), yO = live.filter(o => o.createdAt >= yest && o.createdAt < today), mO = live.filter(o => o.createdAt >= month);
+      const tk = (n) => "৳" + Math.round(n || 0).toLocaleString("en-IN");
+      const cod = tO.filter(o => /cod|cash/i.test(o.payment?.method || "")).length;
+      const items = {}; for (const o of tO) for (const i of (o.items || [])) { const n = String(i.name || i.title || i.label || "ক্যাপ").slice(0, 40); items[n] = (items[n] || 0) + (Number(i.qty || i.pcs) || 1); }
+      const top = Object.entries(items).sort((a, b) => b[1] - a[1]).slice(0, 4);
+      let prod = ""; try { const ps = (await db.collection("products").get()).docs.map(d => d.data()); prod = `চালু প্রোডাক্ট ${ps.filter(p => p.active !== false).length}টা।`; } catch {}
+      addLog("s", "🧢 Custom Cap BD এর রিপোর্ট আনলাম");
+      return [`Custom Cap BD (customcap.bd)`,
+        `আজ অর্ডার ${tO.length}টা, বিক্রি ${tk(sum(tO))}${tO.length ? ` (ক্যাশ অন ডেলিভারি ${cod}টা)` : ""}।`,
+        top.length ? `আজ যা অর্ডার হলো: ${top.map(([n, q]) => `${n} ${q}টা`).join(", ")}।` : "",
+        `গতকাল ${yO.length}টা, ${tk(sum(yO))}। এই মাসে ${mO.length}টা, ${tk(sum(mO))}।`,
+        `কনফার্ম বাকি (Pending) ${live.filter(o => o.status === "Pending").length}টা, পাঠানো হয়েছে ${live.filter(o => o.status === "Shipped").length}টা (গত মাস থেকে ধরে)।`, prod].filter(Boolean).join("\n");
+    } catch (e) { return /permission/i.test(e.message) ? "এই লগইন দিয়ে অর্ডার দেখার অনুমতি নেই। admin.html এ যে একাউন্টে ঢোকো সেটাই দিতে বলো।" : "Custom Cap BD থেকে আনা গেল না: " + e.message; }
+  },
   shop_report: async () => {
     const key = (() => { try { return localStorage.getItem("bondhu.shopKey") || ""; } catch { return ""; } })();
     if (!key) return "দোকানের রিপোর্ট key বসানো নেই। শরিফুলকে বলো 📒 খাতার নিচে \"দোকানের রিপোর্ট key\" বসাতে (The Glow Fashion Admin → Settings এর Voice report key)।";
@@ -1025,10 +1079,16 @@ for (const [who, id] of [["maya", "#vMaya"], ["rafi", "#vRafi"]]) {
   const sel = $(id); VOICES[who].forEach((v, i) => { const o = document.createElement("option"); o.value = v; o.textContent = (i + 1) + ". " + v; sel.appendChild(o); });
   sel.value = voices[who]; sel.onchange = () => { voices[who] = sel.value; store.set("voices", voices); };
 }
+$("#ccbdLogin").onclick = async () => {
+  const em = $("#ccbdEmail").value.trim(), pw = $("#ccbdPass").value; if (!em || !pw) return;
+  $("#ccbdState").textContent = "যুক্ত করছি…";
+  try { const app = await ccbdLoad(); await app.auth().signInWithEmailAndPassword(em, pw); $("#ccbdPass").value = ""; ccbdPaint(); }
+  catch (e) { $("#ccbdPass").value = ""; $("#ccbdState").textContent = "হলো না: " + (/password|credential|user/i.test(e.code || e.message) ? "ইমেইল বা পাসওয়ার্ড ভুল" : e.message); }
+};
 $("#saveShopKey").onclick = () => { const v = $("#shopKeyIn").value.trim(); if (!v) return; try { localStorage.setItem("bondhu.shopKey", v); } catch {} $("#shopKeyIn").value = ""; $("#sheetMsg").textContent = "দোকানের key সেভ হয়েছে ✓"; };
 $("#saveKey").onclick = () => { const v = $("#gkeyIn").value.trim(); if (!v) return; gkey = v; store.set("gkey", v); $("#gkeyIn").value = ""; $("#sheetMsg").textContent = "key সেভ হয়েছে ✓"; setStatus('শুনছি… <b>"মায়া"</b> বা <b>"রাফি"</b> বলে ডাকো'); };
 paintG();
-$("#openSheet").onclick = () => { $("#myName").value = myName; renderMem(); $("#sheet").hidden = false; };
+$("#openSheet").onclick = () => { ccbdPaint(); $("#myName").value = myName; renderMem(); $("#sheet").hidden = false; };
 $("#closeSheet").onclick = () => { $("#sheet").hidden = true; };
 $("#sheet").addEventListener("click", e => { if (e.target.id === "sheet") $("#sheet").hidden = true; });
 $("#myName").addEventListener("change", e => { myName = e.target.value.trim() || "বন্ধু"; store.set("name", myName); });
