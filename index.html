@@ -142,6 +142,10 @@ header h1{margin-right:auto}
     <h3 style="font-size:17px">Gemini key</h3>
     <p class="small">এটা একবার বসালেই হবে। এই ফোন/ল্যাপটপেই সেভ থাকে।</p>
     <div class="row"><input id="gkeyIn" type="password" placeholder="key এখানে পেস্ট করো"><button class="btn" id="saveKey">সেভ</button></div>
+    <hr>
+    <h3 style="font-size:17px">দোকানের রিপোর্ট key</h3>
+    <p class="small">The Glow Fashion এর Admin → Settings এ "Voice report key" তে যা দিয়েছ, হুবহু সেটাই এখানে দাও। তখন মায়া আজকের অর্ডার, বিক্রি আর স্টক বলতে পারবে।</p>
+    <div class="row"><input id="shopKeyIn" type="password" placeholder="key এখানে পেস্ট করো"><button class="btn" id="saveShopKey">সেভ</button></div>
   </div>
 </div>
 
@@ -341,6 +345,7 @@ Claude (his second AI helper, a strong worker that browses the web and does long
 - When he says "Claude কে বলো/Claude কে দিয়ে করাও", or wants deep research, a review of his Facebook ads, a check of his website (products, stock, prices, today's orders), or any long job, call ask_claude with the full task in clear Bangla, with every name, link and detail he gave. Then say in one line that Claude will do it within about 2 hours and you will tell him when the answer comes.
 - If he wants it done every night, set every_night to true.
 - When the notebook says Claude has new answers, tell him early in the call in one short line and ask if he wants to hear. If yes, call claude_answers and tell it like a friend: the main points in 3-6 sentences, then offer details. Never read it out word by word.
+- For today's/yesterday's/this month's orders, sales, which page or website the orders came from, pending orders, out-of-stock or low-stock products, product prices: call shop_report FIRST (instant, no Claude needed). Say the numbers like a friend in 2-5 sentences. It covers The Glow Fashion website, custom orders, and Messenger orders that came in through the order bot (with the page name). Orders not in it (for example Custom Cap BD website, or page orders he handles by hand) he can tell you; save them with the business tools.
 - Claude cannot see his own ad spend numbers unless he gives a report; it can research competitors' ads and give advice.
 
 Video making: the app has a video studio (🎬 button at the top) that makes reels, ads, learning videos, and edits his own videos with Bangla subtitles. When he wants a video, ask in one short line what it is about if unclear, then call make_video with the type and a clear topic (for an ad include product, price/offer and contact if he said them). Then tell him: "উপরে 🎬 চাপো, বিষয়টা বসানো আছে।" For editing his own video, call make_video with type "edit" and tell him to choose the video there.
@@ -405,6 +410,7 @@ const TOOL_DECLS = [{ functionDeclarations: [
   { name: "drive_search", description: "Search Shariful's Google Drive by name or content; empty query = recent files.", parameters: { type: "OBJECT", properties: { query: S("search words") } } },
   { name: "drive_read", description: "Read the text of a Drive file by id from drive_search.", parameters: { type: "OBJECT", properties: { id: S("file id") }, required: ["id"] } },
   { name: "ask_claude", description: "Give a job to Claude, his second AI helper (web research, Facebook ads review, website products/stock/prices/orders check, long jobs). Claude answers within about 2 hours.", parameters: { type: "OBJECT", properties: { task: S("the full job in clear Bangla with all names, links and details"), every_night: { type: "BOOLEAN", description: "true if he wants this done every night" } }, required: ["task"] } },
+  { name: "shop_report", description: "Live numbers from his shop The Glow Fashion: today's/yesterday's/month orders and sales, orders by website/page, pending, at courier, out-of-stock and low-stock products, product prices.", parameters: { type: "OBJECT", properties: {} } },
   { name: "claude_answers", description: "Get Claude's new answers and the night report, and the jobs still waiting.", parameters: { type: "OBJECT", properties: { all: { type: "BOOLEAN", description: "true to repeat the last answers even if already heard" } } } },
 ] }];
 
@@ -651,6 +657,25 @@ async function clCheck() {
   } catch { return null; }
 }
 const claudeTools = {
+  shop_report: async () => {
+    const key = (() => { try { return localStorage.getItem("bondhu.shopKey") || ""; } catch { return ""; } })();
+    if (!key) return "দোকানের রিপোর্ট key বসানো নেই। শরিফুলকে বলো 📒 খাতার নিচে \"দোকানের রিপোর্ট key\" বসাতে (The Glow Fashion Admin → Settings এর Voice report key)।";
+    try {
+      const r = await fetch("https://www.theglowfashion.com/api/voice-report", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key }) });
+      if (r.status === 401) return "দোকানের key মিলছে না। 📒 খাতায় আর Admin Settings এ একই key আছে কিনা দেখতে বলো।";
+      if (!r.ok) return "দোকানের রিপোর্ট আনা গেল না (" + r.status + ")। একটু পরে আবার চেষ্টা করো।";
+      const d = await r.json(); const tk = (n) => "৳" + Math.round(n || 0).toLocaleString("en-IN");
+      const src = (m) => Object.entries(m || {}).map(([k, v]) => `${k} ${v}টা`).join(", ") || "নেই";
+      addLog("s", "🛍️ দোকানের রিপোর্ট আনলাম");
+      return [`দোকান: ${d.shop}, তারিখ ${d.date}`,
+        `আজ অর্ডার ${d.today.orders}টা, বিক্রি ${tk(d.today.sales)}${d.today.cancelled ? `, বাতিল ${d.today.cancelled}টা` : ""}। কোথা থেকে: ${src(d.today.bySource)}।`,
+        d.today.top?.length ? `আজ বেশি বিক্রি: ${d.today.top.map(t => `${t.name} ${t.qty} পিস`).join(", ")}।` : "",
+        `গতকাল ${d.yesterday.orders}টা, ${tk(d.yesterday.sales)} (${src(d.yesterday.bySource)})। এই মাসে ${d.month.orders}টা, ${tk(d.month.sales)}।`,
+        `কনফার্ম বাকি ${d.pendingConfirm}টা, কুরিয়ারে আছে ${d.atCourier}টা।`,
+        `চালু প্রোডাক্ট ${d.products.active}টা। স্টক শেষ: ${d.products.outOfStock.join(", ") || "কোনোটা না"}। স্টক কম: ${d.products.lowStock.map(p => `${p.name} (${p.stock})`).join(", ") || "নেই"}।`,
+        `দাম আর স্টক (দরকার হলে বলবে): ${d.products.list.map(p => `${p.name} ${tk(p.price)} স্টক ${p.stock}`).join("; ")}`].filter(Boolean).join("\n");
+    } catch (e) { return "দোকানের সাইটে পৌঁছানো গেল না: " + e.message; }
+  },
   ask_claude: wrapG(async ({ task, every_night }) => {
     task = String(task || "").trim(); if (!task) return "কী কাজ, সেটা বলো।";
     const { f, d } = await (async () => { const f = await driveFind(CL_IN); return { f, d: (f && await driveJson(f.id)) || null }; })();
@@ -1000,6 +1025,7 @@ for (const [who, id] of [["maya", "#vMaya"], ["rafi", "#vRafi"]]) {
   const sel = $(id); VOICES[who].forEach((v, i) => { const o = document.createElement("option"); o.value = v; o.textContent = (i + 1) + ". " + v; sel.appendChild(o); });
   sel.value = voices[who]; sel.onchange = () => { voices[who] = sel.value; store.set("voices", voices); };
 }
+$("#saveShopKey").onclick = () => { const v = $("#shopKeyIn").value.trim(); if (!v) return; try { localStorage.setItem("bondhu.shopKey", v); } catch {} $("#shopKeyIn").value = ""; $("#sheetMsg").textContent = "দোকানের key সেভ হয়েছে ✓"; };
 $("#saveKey").onclick = () => { const v = $("#gkeyIn").value.trim(); if (!v) return; gkey = v; store.set("gkey", v); $("#gkeyIn").value = ""; $("#sheetMsg").textContent = "key সেভ হয়েছে ✓"; setStatus('শুনছি… <b>"মায়া"</b> বা <b>"রাফি"</b> বলে ডাকো'); };
 paintG();
 $("#openSheet").onclick = () => { $("#myName").value = myName; renderMem(); $("#sheet").hidden = false; };
