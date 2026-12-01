@@ -451,7 +451,8 @@ const GeminiLive = {
       s.onended = () => { playing.delete(s); if (!playing.size) setMode("listening"); };
     };
     const idle = () => new Promise(r => { const t = () => playing.size ? setTimeout(t, 150) : r(); t(); });
-    node.port.onmessage = (e) => { if (ready && ws && ws.readyState === 1) ws.send(JSON.stringify({ realtimeInput: { audio: { data: b64FromBytes(new Uint8Array(e.data.buffer)), mimeType: "audio/pcm;rate=16000" } } })); };
+    let closing = false; // set after end_call/switch_friend: drop anything the model says afterwards (it used to repeat the goodbye)
+    node.port.onmessage = (e) => { if (!closing && ready && ws && ws.readyState === 1) ws.send(JSON.stringify({ realtimeInput: { audio: { data: b64FromBytes(new Uint8Array(e.data.buffer)), mimeType: "audio/pcm;rate=16000" } } })); };
     const sysText = PERSONA[who] + "\n" + RULES + "\n\n--- খাতা (notebook) ---\n" + memoryText();
     const open = (resume) => {
       const model = MODELS[modelIdx]; let gotSetup = false;
@@ -480,6 +481,7 @@ const GeminiLive = {
         if (sc) {
           if (sc.inputTranscription?.text) userBuf += sc.inputTranscription.text;
           if (sc.interrupted) { stopPlayback(); flushAgent(); }
+          if (closing) return;
           for (const p of sc.modelTurn?.parts || []) if (p.inlineData?.data) { if (userBuf) flushUser(); playPcm(p.inlineData.data); }
           if (sc.outputTranscription?.text) { if (userBuf) flushUser(); agentBuf += sc.outputTranscription.text; }
           if (sc.turnComplete) { flushUser(); flushAgent(); }
@@ -488,12 +490,12 @@ const GeminiLive = {
           const responses = [];
           for (const fc of m.toolCall.functionCalls) {
             let result;
-            if (fc.name === "switch_friend" || fc.name === "end_call") { result = "ঠিক আছে"; setTimeout(async () => { await idle(); await new Promise(r => setTimeout(r, 700)); await idle(); onSpecial(fc.name); }, 500); }
+            if (fc.name === "switch_friend" || fc.name === "end_call") { closing = true; setTimeout(async () => { await idle(); await new Promise(r => setTimeout(r, 400)); await idle(); onSpecial(fc.name); }, 300); continue; }
             else if (clientTools[fc.name]) { try { result = await clientTools[fc.name](fc.args || {}); } catch (e) { result = "সমস্যা: " + e.message; } }
             else result = "এই টুল নেই";
             responses.push({ id: fc.id, name: fc.name, response: { result: String(result) } });
           }
-          if (me === ws && me.readyState === 1) me.send(JSON.stringify({ toolResponse: { functionResponses: responses } }));
+          if (responses.length && me === ws && me.readyState === 1) me.send(JSON.stringify({ toolResponse: { functionResponses: responses } }));
         }
       };
       ws.onclose = (e) => {
