@@ -355,6 +355,7 @@ Claude (his second AI helper, a strong worker that browses the web and does long
 - For today's/yesterday's/this month's orders, sales, which page or website the orders came from, pending orders, out-of-stock or low-stock products, product prices: call shop_report FIRST (instant, no Claude needed). Say the numbers like a friend in 2-5 sentences. It covers The Glow Fashion website, custom orders, and Messenger orders that came in through the order bot (with the page name). Orders not in it (for example Custom Cap BD website, or page orders he handles by hand) he can tell you; save them with the business tools.
 - For Custom Cap BD (customcap.bd website orders) call capbd_report. When he asks generally "আজ কয়টা অর্ডার", call both shop_report and capbd_report and give one combined answer (per business, then total).
 - For his Facebook ads (spend, reach, messages, add to cart, purchases, which campaign works, is the ad account blocked or a bill unpaid): call ads_report right away (period today, yesterday, 7d, 30d or month; default today, use 7d for "কেমন চলছে"). Tell it like a friend: the money spent, the results and cost per result, the best and worst campaign, and one clear suggestion. If the account has an unpaid bill or is disabled, say that first. Only he can pay bills or change ads.
+- To make a new Facebook ad (boost a post) for any of his pages: if he did not say exactly which post, first call ads_posts (page, and date as YYYY-MM-DD or words from the post) and read him the matching posts briefly. Then repeat the plan in one line (page, post, city, women/men, age, dollars per day, days) and ask "বানাবো?". Only after he says yes, call ads_create. Defaults: city Dhaka, age 18-45, $2 a day, no end date, goal engagement (use goal messages if he wants inbox messages). The ad is always made PAUSED: tell him it is ready but switched off, and that he should check it in Ads Manager and turn it on himself. You can never turn an ad on or spend money.
 - Claude cannot see his own ad spend numbers unless he gives a report; it can research competitors' ads and give advice.
 
 Video making: the app has a video studio (🎬 button at the top) that makes reels, ads, learning videos, and edits his own videos with Bangla subtitles. When he wants a video, ask in one short line what it is about if unclear, then call make_video with the type and a clear topic (for an ad include product, price/offer and contact if he said them). Then tell him: "উপরে 🎬 চাপো, বিষয়টা বসানো আছে।" For editing his own video, call make_video with type "edit" and tell him to choose the video there.
@@ -420,6 +421,8 @@ const TOOL_DECLS = [{ functionDeclarations: [
   { name: "drive_read", description: "Read the text of a Drive file by id from drive_search.", parameters: { type: "OBJECT", properties: { id: S("file id") }, required: ["id"] } },
   { name: "ask_claude", description: "Give a job to Claude, his second AI helper (web research, Facebook ads review, website products/stock/prices/orders check, long jobs). Claude answers within about an hour.", parameters: { type: "OBJECT", properties: { task: S("the full job in clear Bangla with all names, links and details"), every_night: { type: "BOOLEAN", description: "true if he wants this done every night" } }, required: ["task"] } },
   { name: "shop_report", description: "Live numbers from his shop The Glow Fashion: today's/yesterday's/month orders and sales, orders by website/page, pending, at courier, out-of-stock and low-stock products, product prices.", parameters: { type: "OBJECT", properties: {} } },
+  { name: "ads_posts", description: "Find recent posts of one of his Facebook pages, by date or by words, before making an ad.", parameters: { type: "OBJECT", properties: { page: S("page name, e.g. Custom Cap BD"), date: S("YYYY-MM-DD in Dhaka time, optional"), text: S("words from the post, optional") }, required: ["page"] } },
+  { name: "ads_create", description: "Build a PAUSED Facebook ad that boosts one of his page posts. Call only after he said yes to the plan.", parameters: { type: "OBJECT", properties: { page: S("page name"), post_id: S("post id from ads_posts, optional"), date: S("YYYY-MM-DD of the post, optional"), text: S("words from the post, optional"), city: S("city in Bangladesh, default Dhaka"), gender: S("female, male or all"), age_min: { type: "NUMBER" }, age_max: { type: "NUMBER" }, daily_usd: { type: "NUMBER", description: "dollars per day, default 2, max 20" }, days: { type: "NUMBER", description: "how many days, 0 = no end" }, goal: S("engagement or messages") }, required: ["page"] } },
   { name: "ads_report", description: "His Facebook Ads numbers right now: spend, reach, clicks, messages, add to cart, purchases per ad account and campaign, and account problems like unpaid bill.", parameters: { type: "OBJECT", properties: { period: S("today, yesterday, 7d, 30d or month") } } },
   { name: "capbd_report", description: "Live numbers from his Custom Cap BD website (customcap.bd): today's/yesterday's/month orders and sales, pending, COD vs advance, products.", parameters: { type: "OBJECT", properties: {} } },
   { name: "claude_answers", description: "Get Claude's new answers and the night report, and the jobs still waiting.", parameters: { type: "OBJECT", properties: { all: { type: "BOOLEAN", description: "true to repeat the last answers even if already heard" } } } },
@@ -690,7 +693,33 @@ async function ccbdPaint() {
   const el = document.getElementById("ccbdState"); if (!el) return;
   try { const app = await ccbdLoad(); const u = app.auth().currentUser; el.textContent = u ? "✅ যুক্ত আছে: " + u.email : "এখনো যুক্ত নেই"; } catch (e) { el.textContent = "লোড হয়নি: " + e.message; }
 }
+const adsCreateCall = async (body) => {
+  const key = (() => { try { return localStorage.getItem("bondhu.shopKey") || ""; } catch { return ""; } })();
+  if (!key) return { err: "দোকানের রিপোর্ট key বসানো নেই। শরিফুলকে বলো 📒 খাতায় key বসাতে।" };
+  try {
+    const r = await fetch("https://www.theglowfashion.com/api/voice-ads-create", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key, ...body }) });
+    if (r.status === 401) return { err: "দোকানের key মিলছে না।" };
+    if (r.status === 404) return { err: "অ্যাড বানানোর অংশটা এখনো সাইটে চালু হয়নি।" };
+    const d = await r.json();
+    if (d.error === "NO_TOKEN") return { err: "অ্যাড বানানোর চাবি (token) এখনো বসানো হয়নি। শরিফুলকে বলো Admin → Settings → Facebook Ads এ 'Ad create token' দিতে।" };
+    if (d.error) return { err: "Facebook বলছে: " + d.error };
+    return { d };
+  } catch (e) { return { err: "সাইটে পৌঁছানো গেল না: " + e.message }; }
+};
 const claudeTools = {
+  ads_posts: async ({ page, date, text }) => {
+    const { d, err } = await adsCreateCall({ action: "posts", page, date, text });
+    if (err) return err;
+    if (!d.posts?.length) return `${d.page?.name || page} পেজে ওই সময়ের কোনো পোস্ট পেলাম না।`;
+    addLog("s", "📄 " + d.page.name + " এর পোস্ট খুঁজলাম");
+    return `${d.page.name} পেজের পোস্ট:\n` + d.posts.map((p, i) => `${i + 1}. id ${p.id} · ${new Date(p.at).toLocaleString("bn-BD", { timeZone: "Asia/Dhaka", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" })} · ${p.text || "(ছবি/ভিডিও, লেখা নেই)"}${p.canBoost ? "" : " · বুস্ট করা যাবে না"}`).join("\n");
+  },
+  ads_create: async (a) => {
+    const { d, err } = await adsCreateCall({ action: "create", page: a.page, postId: a.post_id, date: a.date, text: a.text, city: a.city, gender: a.gender, ageMin: a.age_min, ageMax: a.age_max, dailyUsd: a.daily_usd, days: a.days, goal: a.goal });
+    if (err) return err;
+    addLog("s", "📣 নতুন অ্যাড বানানো হলো (বন্ধ অবস্থায়): " + d.page);
+    return `অ্যাড তৈরি হয়েছে, কিন্তু বন্ধ (Paused) আছে। পেজ ${d.page}, শহর ${d.city}, ${d.gender === "female" ? "মেয়েরা" : d.gender === "male" ? "ছেলেরা" : "সবাই"} ${d.ageMin}-${d.ageMax} বছর, দিনে $${d.dailyUsd}${d.days ? `, ${d.days} দিন` : ""}, লক্ষ্য ${d.goal === "messages" ? "মেসেজ" : "এনগেজমেন্ট"}। শরিফুলকে বলো Ads Manager এ দেখে নিজে চালু করতে। লিংক: ${d.reviewLink}`;
+  },
   ads_report: async ({ period }) => {
     const key = (() => { try { return localStorage.getItem("bondhu.shopKey") || ""; } catch { return ""; } })();
     if (!key) return "দোকানের রিপোর্ট key বসানো নেই। শরিফুলকে বলো 📒 খাতায় দোকানের রিপোর্ট key বসাতে।";
