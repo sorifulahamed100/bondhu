@@ -47,6 +47,13 @@ main{width:100%;max-width:560px;flex:1;display:flex;flex-direction:column;gap:18
 .friend.speaking .ring{animation:pulse 1.1s ease-out infinite}
 .friend.listening .ring{opacity:.5}
 @keyframes pulse{0%{transform:scale(.95);opacity:.9}100%{transform:scale(1.3);opacity:0}}
+#callBar{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+#camBtn{background:var(--card);color:inherit;border:1px solid var(--line);border-radius:999px;padding:14px 22px;font:inherit;font-size:17px;font-weight:600;cursor:pointer}
+#camWrap{position:relative;align-self:center;width:100%;max-width:420px}
+#camView{width:100%;max-height:260px;object-fit:cover;border-radius:18px;background:#000;display:block}
+#camFlip{position:absolute;right:8px;top:8px;background:rgba(0,0,0,.55);color:#fff;border:0;border-radius:999px;padding:6px 10px;font-size:18px;cursor:pointer}
+#diary{list-style:none;padding:0;margin:8px 0;display:flex;flex-direction:column;gap:6px}
+#diary li{background:var(--card);border-radius:12px;padding:8px 10px;font-size:14px;line-height:1.5}
 #hang{background:var(--danger);color:#fff;border:0;border-radius:999px;padding:14px 28px;font:inherit;font-size:18px;font-weight:600;align-self:center;cursor:pointer}
 #log{background:var(--bg2);border:1px solid var(--line);border-radius:18px;padding:12px 14px;max-height:34vh;overflow:auto;font-size:15px;line-height:1.55;display:flex;flex-direction:column;gap:8px}
 #log:empty{display:none}
@@ -108,7 +115,8 @@ header h1{margin-right:auto}
       <div class="fsub">ছুঁয়ে দাও বা ডাকো</div>
     </div>
   </div>
-  <button id="hang" hidden>📞 কথা শেষ</button>
+  <div id="camWrap" hidden><video id="camView" playsinline muted autoplay></video><button id="camFlip" title="সামনের/পেছনের ক্যামেরা">🔄</button></div>
+  <div id="callBar"><button id="camBtn" hidden>📷 ক্যামেরা</button><button id="hang" hidden>📞 কথা শেষ</button></div>
   <div id="log"></div>
   <div class="tip" id="tip">"মায়া" বা "রাফি" বললেই কথা শুরু হবে। কথা শেষ হলে "বিদায়" বলো বা লাল বোতাম চাপো।<br>কথার মাঝে "রাফিকে দাও" বা "মায়াকে দাও" বললে বন্ধু বদলে যাবে।</div>
 </main>
@@ -128,6 +136,12 @@ header h1{margin-right:auto}
     <div class="row"><input id="myName" placeholder="তোমার নাম"></div>
     <ul id="mem"></ul>
     <div class="row"><input id="newMem" placeholder="নতুন কিছু লিখে রাখো…"><button class="btn primary" id="addMem">যোগ করো</button></div>
+    <h3 style="font-size:17px">📔 কথার ডায়েরি</h3>
+    <p class="small">প্রতিটা কল শেষে মায়া/রাফি নিজেরাই ছোট করে লিখে রাখে কী কথা হলো, যাতে পরের বার খোঁজ নিতে পারে।</p>
+    <ul id="diary"></ul>
+    <hr>
+    <h3 style="font-size:17px">💻 কম্পিউটার চালু হলেই বন্ধু চালু</h3>
+    <p class="small">১) Chrome এ এই পেজ খুলে উপরের ঠিকানার ঘরের ডান পাশের ⊕ (Install) চাপো, অ্যাপ হিসেবে বসাও। ২) Chrome এ <b>chrome://apps</b> লিখে খোলো, "বন্ধু" তে রাইট-ক্লিক করে <b>Start app when you sign in</b> টিক দাও। ৩) মাইক্রোফোন একবার Allow করা থাকলে এরপর কম্পিউটার চালু হলেই বন্ধু নিজে খুলবে আর নাম ধরে ডাকার অপেক্ষায় থাকবে। উইন্ডোটা ছোট (minimize) করে রাখতে পারো, বন্ধ (✕) করবে না।</p>
     <hr>
     <h3 style="font-size:17px">iPhone আর laptop-এ একই খাতা</h3>
     <p class="small">🔗 Google যুক্ত থাকলে সব কিছু নিজে থেকেই তোমার Google Drive এ সেভ হয় আর iPhone ও ল্যাপটপে মিলে যায়। Google ছাড়া চাইলে: এক ডিভাইসে "কপি করো" চাপো, অন্যটায় পেস্ট করে "বসাও" চাপো।</p>
@@ -156,7 +170,7 @@ header h1{margin-right:auto}
 </div>
 
 <script src="https://accounts.google.com/gsi/client" async></script>
-<script src="data.js?v=4"></script>
+<script src="data.js?v=5"></script>
 <script>
 (() => {
 const AGENTS = {
@@ -215,6 +229,7 @@ function paintCards() {
     c.classList.toggle("listening", active === k && mode === "listening");
   }
   hangBtn.hidden = !active;
+  const cb = document.getElementById("camBtn"); if (cb) cb.hidden = !active;
 }
 
 // ---------- wake word ----------
@@ -385,6 +400,14 @@ Language teacher (English and Chinese): when he wants a class ("ইংরেজ�
 
 Passwords and secrets: never ask for, store, repeat or remind him of passwords, PINs, OTPs, card numbers or bank logins. If he tries to give one, kindly refuse to keep it, explain it is unsafe, and suggest the iPhone Passwords app or Google Password Manager (Face ID protected). You may help him remember WHERE he keeps things, without the secret itself.
 
+Seeing with the camera: during a call there is a 📷 ক্যামেরা button. When he wants to show you something (a bill, a paper, a product, medicine, a screen, a place) or says "দেখো তো", call open_camera; if it says he must tap, ask him to tap 📷 ক্যামেরা. While the camera is on you get a picture about every second: look carefully, say briefly what you see, read any text, and help. A bill or receipt: offer to record it with add_money. A product: give your honest opinion on quality and fair price in Bangladesh. Medicine: read the name and what it is generally for, but tell him to follow his doctor. Never pretend to see anything when the camera is off. When he is done, call close_camera.
+
+Reminders and his day: for "মনে করিয়ে দিও", alarms, meetings, appointments or bill dates, call set_reminder with the exact Bangladesh date and time worked out from the current time in the notebook ("কাল" = tomorrow, "সন্ধ্যায়" about 19:00 if he gives no exact time, but ask once if the time really matters). It goes to his Google Calendar and his phone notifies him. Say the day and time back in one short line. For "আজ/কাল আমার কী কী আছে" call agenda. To remove a reminder call cancel_reminder.
+
+Weather, namaz and the morning brief: weather (default Dhaka; includes air quality, mention a mask when AQI is bad), prayer_times (Bangladesh method, Hanafi Asr). When he asks for a brief ("আজকের খবর কী", "দিনটা কেমন যাবে"), or at the first call in the morning, call morning_brief and tell it warmly in 5-8 natural sentences, most important first, never as a list.
+
+Your diary of past calls: the notebook shows short summaries of your recent calls with things to follow up. Use them like a real friend who remembers: early in a call, when it fits, ask about one pending thing ("কালকের সাপ্লায়ারের ব্যাপারটা কী হলো?"). Don't ask the same follow-up again if he already answered it. For older talks ("সেদিন কী বলেছিলাম...") call recall.
+
 Safety: if he is sad or stressed, support first, then help. If he talks about harming himself, respond with care and encourage him to reach someone he trusts or the Kaan Pete Roi helpline.`;
 
 const S = (d) => ({ type: "STRING", description: d });
@@ -426,10 +449,19 @@ const TOOL_DECLS = [{ functionDeclarations: [
   { name: "ads_report", description: "His Facebook Ads numbers right now: spend, reach, clicks, messages, add to cart, purchases per ad account and campaign, and account problems like unpaid bill.", parameters: { type: "OBJECT", properties: { period: S("today, yesterday, 7d, 30d or month") } } },
   { name: "capbd_report", description: "Live numbers from his Custom Cap BD website (customcap.bd): today's/yesterday's/month orders and sales, pending, COD vs advance, products.", parameters: { type: "OBJECT", properties: {} } },
   { name: "claude_answers", description: "Get Claude's new answers and the night report, and the jobs still waiting.", parameters: { type: "OBJECT", properties: { all: { type: "BOOLEAN", description: "true to repeat the last answers even if already heard" } } } },
+  { name: "open_camera", description: "Turn on Shariful's phone/laptop camera so you can see what he shows you." },
+  { name: "close_camera", description: "Turn the camera off." },
+  { name: "recall", description: "Search your diary of past calls, the notebook, life story, tasks and business notes.", parameters: { type: "OBJECT", properties: { query: S("words to look for; empty = recent calls") } } },
+  { name: "set_reminder", description: "Put a reminder/alarm or appointment in his Google Calendar; his phone notifies him at that time.", parameters: { type: "OBJECT", properties: { text: S("what to remind, in Bangla"), when: S("YYYY-MM-DD HH:MM, 24h Bangladesh time"), repeat: { type: "STRING", enum: ["none", "daily", "weekly", "monthly"] }, minutes: { type: "NUMBER", description: "length for meetings, default 15" } }, required: ["text", "when"] } },
+  { name: "cancel_reminder", description: "Delete an upcoming reminder made by the app.", parameters: { type: "OBJECT", properties: { text: S("words from the reminder") }, required: ["text"] } },
+  { name: "agenda", description: "His calendar events and due tasks for today, tomorrow or the coming week.", parameters: { type: "OBJECT", properties: { day: { type: "STRING", enum: ["today", "tomorrow", "week"] } } } },
+  { name: "weather", description: "Weather and air quality (AQI) now and forecast for a place in Bangladesh (default Dhaka).", parameters: { type: "OBJECT", properties: { city: S("city or district in English, default Dhaka"), day: { type: "STRING", enum: ["today", "tomorrow", "week"] } } } },
+  { name: "prayer_times", description: "Today's namaz times for a place in Bangladesh (default Dhaka).", parameters: { type: "OBJECT", properties: { city: S("city or district in English, default Dhaka") } } },
+  { name: "morning_brief", description: "Everything for a morning brief in one go: weather, namaz times, today's calendar and tasks, dues, shop numbers, follow-ups." },
 ] }];
 
 const GeminiLive = {
-  async startSession({ who, clientTools, onConnect, onDisconnect, onError, onModeChange, onMessage, onSpecial }) {
+  async startSession({ who, greet, clientTools, onConnect, onDisconnect, onError, onModeChange, onMessage, onSpecial }) {
     if (!gkey) throw new Error("NOKEY");
     const ctx = ensureAudio();
     if (!workletReady) workletReady = ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" })));
@@ -478,7 +510,7 @@ const GeminiLive = {
         let m; try { m = JSON.parse(typeof ev.data === "string" ? ev.data : await ev.data.text()); } catch { return; }
         if (m.setupComplete !== undefined) {
           gotSetup = true; ready = true;
-          if (!resume) { onConnect(); me.send(JSON.stringify({ clientContent: { turns: [{ role: "user", parts: [{ text: "(কল শুরু হলো। শরিফুল তোমাকে ডেকেছে। ছোট করে, স্বাভাবিকভাবে, বন্ধুর মতো সম্ভাষণ জানাও।)" }] }], turnComplete: true } })); }
+          if (!resume) { onConnect(); me.send(JSON.stringify({ clientContent: { turns: [{ role: "user", parts: [{ text: greet || "(কল শুরু হলো। শরিফুল তোমাকে ডেকেছে। ছোট করে, স্বাভাবিকভাবে, বন্ধুর মতো সম্ভাষণ জানাও।)" }] }], turnComplete: true } })); }
           return;
         }
         if (m.sessionResumptionUpdate?.resumable && m.sessionResumptionUpdate.newHandle) handle = m.sessionResumptionUpdate.newHandle;
@@ -525,6 +557,7 @@ const GeminiLive = {
         try { wakeLock && wakeLock.release(); } catch {}
         onDisconnect();
       },
+      sendFrame(b64) { if (!closing && ready && ws && ws.readyState === 1) ws.send(JSON.stringify({ realtimeInput: { video: { data: b64, mimeType: "image/jpeg" } } })); },
       say(text) { if (ws && ws.readyState === 1 && ready) ws.send(JSON.stringify({ clientContent: { turns: [{ role: "user", parts: [{ text }] }], turnComplete: true } })); },
     };
     open(false);
@@ -974,12 +1007,241 @@ function lifeTools(who, my) {
   };
 }
 
+// ---------- smart: diary, camera, reminders, weather, prayer, morning brief ----------
+const shortTs = ts => BD.dhaka(ts).replace(/^\w+, /, "").replace(/\/\d{4},/, ",");
+const bnD = (s) => String(s ?? "").replace(/[০-৯]/g, c => "০১২৩৪৫৬৭৮৯".indexOf(c));
+const dhakaDay = (ts = Date.now()) => new Date(ts + 6 * 3600e3).toISOString().slice(0, 10); // YYYY-MM-DD in Dhaka
+const dhakaHour = () => new Date(Date.now() + 6 * 3600e3).getUTCHours();
+const BN_DAYS = ["রবিবার", "সোমবার", "মঙ্গলবার", "বুধবার", "বৃহস্পতিবার", "শুক্রবার", "শনিবার"];
+function bnTime(iso) { // ISO or Date -> "বৃহস্পতিবার, 18/12, বিকাল 5:00"
+  const d = new Date(iso); if (isNaN(d)) return String(iso || "");
+  const t = new Date(d.getTime() + 6 * 3600e3); const h = t.getUTCHours(), m = String(t.getUTCMinutes()).padStart(2, "0");
+  const part = h < 5 ? "রাত" : h < 12 ? "সকাল" : h < 15 ? "দুপুর" : h < 18 ? "বিকাল" : h < 20 ? "সন্ধ্যা" : "রাত";
+  return `${BN_DAYS[t.getUTCDay()]}, ${t.getUTCDate()}/${t.getUTCMonth() + 1}, ${part} ${(h % 12) || 12}:${m}`;
+}
+function parseWhen(when) { // "YYYY-MM-DD HH:MM" (Dhaka) -> Date
+  const m = bnD(when).match(/(\d{4})-(\d{1,2})-(\d{1,2})[ T]+(\d{1,2})[:.](\d{2})/);
+  if (!m) return null;
+  const d = new Date(`${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}T${m[4].padStart(2, "0")}:${m[5]}:00+06:00`);
+  return isNaN(d) ? null : d;
+}
+const NEED_CAL = "Google Calendar যুক্ত নেই। শরিফুলকে বলো উপরে 🔗 Google বোতাম চেপে আবার যুক্ত করতে, তারপর আবার বলবে।";
+const calOk = () => BD.gTok() && BD.hasScope("calendar.events");
+async function calList(fromIso, toIso, q) {
+  const u = new URL("https://www.googleapis.com/calendar/v3/calendars/primary/events");
+  u.searchParams.set("timeMin", fromIso); u.searchParams.set("timeMax", toIso); u.searchParams.set("singleEvents", "true"); u.searchParams.set("orderBy", "startTime"); u.searchParams.set("maxResults", "40");
+  if (q) u.searchParams.set("q", q);
+  return ((await (await BD.gf(u.toString())).json()).items || []).filter(e => e.status !== "cancelled");
+}
+function dayRange(day) {
+  const base = dhakaDay(); const start = new Date(base + "T00:00:00+06:00").getTime();
+  const off = day === "tomorrow" ? 1 : 0, len = day === "week" ? 7 : 1;
+  return [new Date(start + off * 864e5).toISOString(), new Date(start + (off + len) * 864e5).toISOString(), new Date(start + off * 864e5)];
+}
+async function agendaText(day = "today") {
+  const [a, b, d0] = dayRange(day);
+  const out = [];
+  if (calOk()) {
+    try {
+      const ev = await calList(a, b);
+      out.push(ev.length ? "ক্যালেন্ডার:\n" + ev.map(e => `- ${e.start.dateTime ? bnTime(e.start.dateTime) : "সারাদিন " + e.start.date}: ${e.summary || "(নাম নেই)"}${e.location ? " (" + e.location + ")" : ""}`).join("\n") : "ক্যালেন্ডারে কিছু নেই।");
+    } catch (e) { out.push(e.message === "NOG" || e.message === "SCOPE" ? NEED_CAL : "ক্যালেন্ডার পড়া গেল না।"); }
+  } else out.push(NEED_CAL);
+  const dayStr = dhakaDay(d0.getTime() + 3600e3), endStr = dhakaDay(new Date(b).getTime() - 3600e3);
+  const open = BD.V.tasks.filter(t => !t.done);
+  const dueIn = open.filter(t => { const m = bnD(t.due).match(/\d{4}-\d{2}-\d{2}/); return m ? m[0] <= endStr : false; });
+  const noDate = open.filter(t => !/\d{4}-\d{2}-\d{2}/.test(bnD(t.due)));
+  if (dueIn.length) out.push("এই সময়ের মধ্যে করার কাজ" + (dueIn.some(t => bnD(t.due).slice(0, 10) < dayStr) ? " (কিছু সময় পার হয়ে গেছে)" : "") + ":\n" + dueIn.map(t => `- ${t.t} (${t.due})`).join("\n"));
+  if (noDate.length) out.push("তারিখ ছাড়া খোলা কাজ: " + noDate.slice(-8).map(t => t.t).join("; "));
+  return out.join("\n\n");
+}
+const WMO = { 0: "আকাশ পরিষ্কার, রোদ", 1: "মোটামুটি পরিষ্কার", 2: "আংশিক মেঘলা", 3: "মেঘলা", 45: "কুয়াশা", 48: "ঘন কুয়াশা", 51: "হালকা গুঁড়ি বৃষ্টি", 53: "গুঁড়ি বৃষ্টি", 55: "ঘন গুঁড়ি বৃষ্টি", 61: "হালকা বৃষ্টি", 63: "বৃষ্টি", 65: "ভারী বৃষ্টি", 80: "হালকা ঝরো বৃষ্টি", 81: "ঝরো বৃষ্টি", 82: "প্রবল ঝরো বৃষ্টি", 95: "বজ্রসহ বৃষ্টি", 96: "শিলাবৃষ্টিসহ ঝড়", 99: "শিলাবৃষ্টিসহ প্রবল ঝড়" };
+const wmo = c => WMO[c] || (c >= 71 && c <= 77 ? "তুষার" : c >= 56 && c <= 67 ? "ঠান্ডা বৃষ্টি" : "আবহাওয়া কোড " + c);
+const aqiBn = a => a == null ? "" : a <= 50 ? "ভালো" : a <= 100 ? "মোটামুটি" : a <= 150 ? "সংবেদনশীলদের জন্য খারাপ" : a <= 200 ? "খারাপ, মাস্ক পরো" : a <= 300 ? "খুব খারাপ, মাস্ক পরো, বাইরে কম থাকো" : "বিপজ্জনক";
+async function geo(city) {
+  const c = String(city || "Dhaka").trim();
+  if (/^(ঢাকা|dhaka)$/i.test(c)) return { name: "ঢাকা", lat: 23.8103, lon: 90.4125 };
+  for (const extra of ["&countryCode=BD", ""]) {
+    try { const j = await (await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(c)}&count=5&language=en${extra}`)).json(); const L = j.results || []; const r = L.find(x => /^PPL/.test(x.feature_code || "")) || L[0]; if (r) return { name: r.name, lat: r.latitude, lon: r.longitude }; } catch {}
+  }
+  return null;
+}
+async function weatherText(city, day = "today") {
+  const g = await geo(city); if (!g) return "এই জায়গাটা খুঁজে পেলাম না। জেলা বা শহরের নাম ইংরেজিতে বলো।";
+  const w = await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${g.lat}&longitude=${g.lon}&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset&timezone=Asia%2FDhaka&forecast_days=7`)).json();
+  let aq = null; try { aq = (await (await fetch(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${g.lat}&longitude=${g.lon}&current=us_aqi,pm2_5`)).json()).current; } catch {}
+  const D = w.daily, line = i => `${i === 0 ? "আজ" : i === 1 ? "কাল" : BN_DAYS[new Date(D.time[i] + "T12:00:00+06:00").getUTCDay()]}: ${wmo(D.weather_code[i])}, ${Math.round(D.temperature_2m_min[i])}° থেকে ${Math.round(D.temperature_2m_max[i])}°, বৃষ্টির সম্ভাবনা ${D.precipitation_probability_max[i] ?? 0}%`;
+  const c = w.current;
+  const now = `${g.name} এ এখন ${Math.round(c.temperature_2m)}° (মনে হচ্ছে ${Math.round(c.apparent_temperature)}°), ${wmo(c.weather_code)}, আর্দ্রতা ${c.relative_humidity_2m}%, বাতাস ${Math.round(c.wind_speed_10m)} কিমি/ঘণ্টা।` + (aq && aq.us_aqi != null ? ` বাতাসের মান (AQI) ${Math.round(aq.us_aqi)}: ${aqiBn(aq.us_aqi)}।` : "");
+  const idx = day === "week" ? [0, 1, 2, 3, 4, 5, 6] : day === "tomorrow" ? [1] : [0];
+  return now + "\n" + idx.map(line).join("\n") + `\nসূর্যোদয় ${D.sunrise[0].slice(11)}, সূর্যাস্ত ${D.sunset[0].slice(11)}।`;
+}
+function prayCalc(lat, lon, ts = Date.now()) { // PrayTimes-style: Karachi method (Fajr/Isha 18°), Hanafi Asr, Bangladesh time
+  const R = Math.PI / 180, sin = x => Math.sin(x * R), cos = x => Math.cos(x * R), tan = x => Math.tan(x * R);
+  const asin = x => Math.asin(x) / R, acos = x => Math.acos(Math.max(-1, Math.min(1, x))) / R, atan2 = (y, x) => Math.atan2(y, x) / R, acot = x => Math.atan(1 / x) / R;
+  const fix = (a, b) => { a -= b * Math.floor(a / b); return a < 0 ? a + b : a; };
+  let [y, m, d] = dhakaDay(ts).split("-").map(Number); if (m <= 2) { y--; m += 12; }
+  const A = Math.floor(y / 100), jd = Math.floor(365.25 * (y + 4716)) + Math.floor(30.6001 * (m + 1)) + d + 2 - A + Math.floor(A / 4) - 1524.5 - lon / 360;
+  const sun = t => { const D = jd + t - 2451545, g = fix(357.529 + 0.98560028 * D, 360), q = fix(280.459 + 0.98564736 * D, 360), L = fix(q + 1.915 * sin(g) + 0.02 * sin(2 * g), 360), e = 23.439 - 0.00000036 * D;
+    return { decl: asin(sin(e) * sin(L)), eqt: q / 15 - fix(atan2(cos(e) * sin(L), cos(L)) / 15, 24) }; };
+  const mid = t => fix(12 - sun(t).eqt, 24);
+  const at = (ang, t, ccw) => { const s = sun(t); const T = acos((-sin(ang) - sin(s.decl) * sin(lat)) / (cos(s.decl) * cos(lat))) / 15; return mid(t) + (ccw ? -T : T); };
+  const asr = t => { const s = sun(t); return at(-acot(2 + tan(Math.abs(lat - s.decl))), t); };
+  let t = { fajr: 5, sunrise: 6, dhuhr: 12, asr: 13, maghrib: 18, isha: 18 };
+  for (let i = 0; i < 2; i++) {
+    const p = {}; for (const k in t) p[k] = t[k] / 24;
+    t = { fajr: at(18, p.fajr, true), sunrise: at(0.833, p.sunrise, true), dhuhr: mid(p.dhuhr), asr: asr(p.asr), maghrib: at(0.833, p.maghrib), isha: at(18, p.isha) };
+  }
+  const f = h => { h = fix(h + 6 - lon / 15 + 0.5 / 60, 24); const H = Math.floor(h), M = Math.floor((h - H) * 60); return `${(H % 12) || 12}:${String(M).padStart(2, "0")}`; };
+  const o = {}; for (const k in t) o[k] = f(t[k]); return o;
+}
+async function prayerText(city) {
+  const c = String(city || "Dhaka").trim();
+  const g = /^(ঢাকা|dhaka)$/i.test(c) ? { name: "ঢাকা", lat: 23.8103, lon: 90.4125 } : await geo(c);
+  if (!g) return "এই জায়গাটা খুঁজে পেলাম না।";
+  const t = prayCalc(g.lat, g.lon);
+  let hij = ""; try { hij = new Intl.DateTimeFormat("bn-BD-u-ca-islamic-umalqura", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Dhaka" }).format(new Date()); } catch {}
+  return `${g.name}, আজকের নামাজের সময় (করাচি পদ্ধতি, হানাফি আসর; ইসলামিক ফাউন্ডেশনের সময়ের সাথে ১-৩ মিনিট এদিক-ওদিক হতে পারে): ফজর ${t.fajr}, সূর্যোদয় ${t.sunrise}, যোহর ${t.dhuhr}, আসর ${t.asr}, মাগরিব ${t.maghrib}, এশা ${t.isha}।${hij ? " হিজরি তারিখ " + hij + "।" : ""} মসজিদের জামাতের সময় আলাদা হতে পারে।`;
+}
+function diaryLines(n = 6) {
+  return (BD.V.diary || []).slice(-n).map(e => `- [${shortTs(e.ts)}, ${AGENTS[e.who] ? AGENTS[e.who].name : ""}] ${e.sum}${e.mood ? " (মন: " + e.mood + ")" : ""}${e.follow && e.follow.length ? " | পরে খোঁজ নিতে: " + e.follow.join("; ") : ""}`).join("\n");
+}
+async function summarizeCall(who, talk) {
+  if (talk.filter(x => x.role === "user").length < 2) return;
+  const text = talk.slice(-150).map(x => (x.role === "user" ? myName : AGENTS[x.who].name) + ": " + x.text).join("\n").slice(-14000);
+  const known = memory.slice(-100).map(m => "- " + m.t).join("\n");
+  let j;
+  try {
+    const raw = await BD.gemText(`Below is a voice call (auto-transcribed, may have small errors) between ${myName} (Shariful, Bangladesh) and his AI best friend ${AGENTS[who].name}.
+Return JSON only:
+{"summary":"1-3 short Bangla sentences: what they talked about and what was decided or planned. Empty string if it was only greetings/small test talk.",
+"mood":"one or two Bangla words for Shariful's mood, or empty",
+"followups":["0-3 short Bangla things the friend should ask him about next time (results of a plan, a meeting, health, a promise)"],
+"facts":["0-4 NEW lasting facts about Shariful (goals, people, preferences, decisions, important dates) that are NOT already in the known list; one short Bangla line each"]}
+Never include passwords, PINs, OTPs, card or bank numbers.
+
+Known facts:
+${known || "(none)"}
+
+Call:
+${text}`, { json: true, temperature: 0.3 });
+    const s = raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1); j = JSON.parse(s);
+  } catch { return; }
+  const sum = String(j.summary || "").trim(); if (!sum || BD.secretCheck(sum)) return;
+  BD.V.diary.push({ id: BD.uid(), ts: Date.now(), who, sum, mood: String(j.mood || "").trim(), follow: (j.followups || []).map(String).filter(x => x && !BD.secretCheck(x)).slice(0, 3) });
+  const added = [];
+  for (const f of (j.facts || []).slice(0, 4)) { const t = String(f).trim(); if (t && !BD.secretCheck(t) && !memory.some(m => m.t === t)) { memory.push({ id: BD.uid(), t, ts: Date.now(), by: "auto" }); added.push(t); } }
+  saveMem(); try { renderMem(); } catch {}
+  addLog("s", "📔 কথার ডায়েরি লেখা হলো" + (added.length ? `, খাতায় নতুন ${added.length}টা কথা` : ""));
+}
+function recallText(query) {
+  const V = BD.V; const pool = [
+    ...(V.diary || []).map(e => ({ ts: e.ts, t: `কথা (${AGENTS[e.who] ? AGENTS[e.who].name : ""}): ${e.sum}${e.follow && e.follow.length ? " | খোঁজ: " + e.follow.join("; ") : ""}` })),
+    ...memory.map(m => ({ ts: m.ts, t: "খাতা: " + m.t })),
+    ...V.life.map(l => ({ ts: l.ts, t: `জীবন [${l.period || ""}]: ${l.t}` })),
+    ...V.tasks.map(t => ({ ts: t.ts, t: `কাজ${t.done ? " (শেষ)" : ""}: ${t.t} ${t.due || ""}` })),
+    ...Object.values(V.biz).flatMap(b => (b.items || []).map(i => ({ ts: i.ts, t: `${b.name} (${i.kind}): ${i.t}` }))),
+  ];
+  const words = String(query || "").toLowerCase().split(/[\s,।?]+/).filter(w => w.length > 1);
+  let hits = words.length ? pool.map(x => ({ ...x, s: words.filter(w => x.t.toLowerCase().includes(w)).length })).filter(x => x.s).sort((a, b) => b.s - a.s || b.ts - a.ts).slice(0, 12) : pool.filter(x => x.t.startsWith("কথা")).slice(-10);
+  if (!hits.length) return "এ নিয়ে কিছু লেখা পাইনি।";
+  return hits.sort((a, b) => a.ts - b.ts).map(x => `- ${shortTs(x.ts)}: ${x.t}`).join("\n");
+}
+
+// camera: the friend sees what Shariful shows (about 1 picture per second)
+let cam = null, camTimer = null, camFacing = "environment";
+async function camStart() {
+  if (!conv) return "কল চালু নেই।";
+  if (cam) return "ক্যামেরা আগেই চালু আছে।";
+  try { cam = await navigator.mediaDevices.getUserMedia({ video: { facingMode: camFacing, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false }); }
+  catch (e) { cam = null; return "TAP"; }
+  const v = $("#camView"); v.srcObject = cam; $("#camWrap").hidden = false; v.play().catch(() => {});
+  $("#camBtn").textContent = "📷 ক্যামেরা বন্ধ";
+  const cv = document.createElement("canvas");
+  camTimer = setInterval(() => {
+    if (!conv || !cam || !v.videoWidth) return;
+    const s = Math.min(1, 1024 / Math.max(v.videoWidth, v.videoHeight)); cv.width = v.videoWidth * s | 0; cv.height = v.videoHeight * s | 0;
+    cv.getContext("2d").drawImage(v, 0, 0, cv.width, cv.height);
+    conv.sendFrame(cv.toDataURL("image/jpeg", 0.7).split(",")[1]);
+  }, 1000);
+  addLog("s", "📷 ক্যামেরা চালু, বন্ধু এখন দেখতে পাচ্ছে");
+  return "OK";
+}
+function camStop(silent) {
+  clearInterval(camTimer); camTimer = null;
+  if (cam) { cam.getTracks().forEach(t => t.stop()); cam = null; if (!silent) addLog("s", "📷 ক্যামেরা বন্ধ"); }
+  const w = $("#camWrap"); if (w) w.hidden = true; const b = $("#camBtn"); if (b) b.textContent = "📷 ক্যামেরা";
+}
+$("#camBtn").addEventListener("click", async () => {
+  if (cam) { camStop(); if (conv) conv.say("(শরিফুল ক্যামেরা বন্ধ করেছে। এখন আর দেখতে পাচ্ছ না।)"); return; }
+  const r = await camStart();
+  if (r === "OK" && conv) conv.say("(শরিফুল ক্যামেরা চালু করেছে। এখন তুমি তার ক্যামেরায় যা আছে দেখতে পাচ্ছ। ছোট করে বলো কী দেখছ বা জিজ্ঞেস করো কী দেখাতে চায়।)");
+  else if (r === "TAP") addLog("s", "ক্যামেরার অনুমতি পাওয়া যায়নি। ব্রাউজারে ক্যামেরা Allow করো।");
+});
+$("#camFlip").addEventListener("click", async () => { camFacing = camFacing === "environment" ? "user" : "environment"; if (cam) { camStop(true); await camStart(); } });
+
+const smartTools = {
+  open_camera: async () => { const r = await camStart(); return r === "OK" ? "ক্যামেরা চালু হয়েছে, এখন ছবি আসছে। কী দেখছ বলো।" : r === "TAP" ? "নিজে থেকে ক্যামেরা খোলা গেল না। শরিফুলকে বলো নিচের 📷 ক্যামেরা বোতাম চাপতে।" : r; },
+  close_camera: async () => { camStop(); return "ক্যামেরা বন্ধ।"; },
+  recall: async ({ query }) => recallText(query),
+  set_reminder: async ({ text, when, repeat, minutes }) => {
+    const d = parseWhen(when); if (!d) return "সময়টা বুঝিনি। YYYY-MM-DD HH:MM আকারে দাও (বাংলাদেশ সময়)।";
+    if (!String(text || "").trim()) return "কী মনে করাবো সেটা বলো।";
+    if (BD.secretCheck(text)) return BD.secretCheck(text);
+    if (!calOk()) { BD.V.tasks.push({ id: BD.uid(), ts: Date.now(), t: text, due: bnD(when), biz: "", done: false }); BD.save(); return "Google Calendar যুক্ত নেই, তাই শুধু কাজের লিস্টে লিখলাম (ফোনে নোটিফিকেশন যাবে না)। " + NEED_CAL; }
+    const len = Math.max(5, Math.min(240, BD.num(minutes) || 15));
+    const rr = repeat === "daily" ? ["RRULE:FREQ=DAILY"] : repeat === "weekly" ? ["RRULE:FREQ=WEEKLY"] : repeat === "monthly" ? ["RRULE:FREQ=MONTHLY"] : undefined;
+    try {
+      const ev = await (await BD.gf("https://www.googleapis.com/calendar/v3/calendars/primary/events", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
+        summary: "⏰ " + String(text).trim(), description: "বন্ধু অ্যাপ থেকে রিমাইন্ডার",
+        start: { dateTime: d.toISOString(), timeZone: "Asia/Dhaka" }, end: { dateTime: new Date(d.getTime() + len * 60000).toISOString(), timeZone: "Asia/Dhaka" },
+        ...(rr ? { recurrence: rr } : {}),
+        reminders: { useDefault: false, overrides: [{ method: "popup", minutes: 0 }, { method: "popup", minutes: 10 }] },
+        extendedProperties: { private: { bondhu: "1" } },
+      }) })).json();
+      if (!rr) { BD.V.tasks.push({ id: BD.uid(), ts: Date.now(), t: text, due: dhakaDay(d.getTime()) + " " + bnD(when).slice(-5), biz: "", done: false, ev: ev.id }); BD.save(); }
+      addLog("s", `⏰ রিমাইন্ডার: ${text} — ${bnTime(d)}${rr ? " (" + repeat + ")" : ""}`);
+      return `ক্যালেন্ডারে বসানো হয়েছে: ${bnTime(d)}${rr ? ", বারবার: " + repeat : ""}। ঠিক সময়ে আর ১০ মিনিট আগে ফোনে নোটিফিকেশন যাবে (Google Calendar অ্যাপ থাকলে)।`;
+    } catch (e) { return e.message === "NOG" || e.message === "SCOPE" ? NEED_CAL : "রিমাইন্ডার বসানো গেল না: " + e.message; }
+  },
+  cancel_reminder: async ({ text }) => {
+    if (!calOk()) return NEED_CAL;
+    const now = new Date(), to = new Date(Date.now() + 60 * 864e5);
+    const ev = (await calList(now.toISOString(), to.toISOString(), text)).filter(e => e.extendedProperties?.private?.bondhu === "1" || /^⏰/.test(e.summary || ""));
+    if (!ev.length) return "এমন কোনো রিমাইন্ডার পাইনি।";
+    const e = ev[0]; const id = e.recurringEventId || e.id;
+    await BD.gf(`https://www.googleapis.com/calendar/v3/calendars/primary/events/${id}`, { method: "DELETE" });
+    const t = BD.V.tasks.find(t => t.ev === e.id && !t.done); if (t) { t.done = true; t.ts = Date.now(); BD.save(); }
+    addLog("s", "🗑️ রিমাইন্ডার মুছলাম: " + e.summary); return "মুছে দিয়েছি: " + e.summary + " (" + bnTime(e.start.dateTime || e.start.date) + ")";
+  },
+  agenda: async ({ day }) => agendaText(["tomorrow", "week"].includes(day) ? day : "today"),
+  weather: async ({ city, day }) => { try { return await weatherText(city, day); } catch (e) { return "আবহাওয়া আনা গেল না, পরে আবার চেষ্টা করো।"; } },
+  prayer_times: async ({ city }) => { try { return await prayerText(city); } catch (e) { return "নামাজের সময় আনা গেল না, পরে আবার চেষ্টা করো।"; } },
+  morning_brief: async () => {
+    const withT = (p, ms = 9000) => Promise.race([p.catch(() => ""), new Promise(r => setTimeout(() => r(""), ms))]);
+    const [w, pr, ag, shop, cap] = await Promise.all([
+      withT(weatherText("Dhaka", "today")), withT(prayerText("Dhaka")), withT(agendaText("today")),
+      localStorage.getItem("bondhu.shopKey") ? withT(claudeTools.shop_report()) : Promise.resolve(""),
+      withT(claudeTools.capbd_report ? claudeTools.capbd_report() : Promise.resolve("")),
+    ]);
+    const ds = BD.dueSummary();
+    const fol = (BD.V.diary || []).slice(-5).flatMap(e => e.follow || []).slice(-4);
+    store.set("briefDay", dhakaDay());
+    return [`আজ ${BN_DAYS[new Date(Date.now() + 6 * 3600e3).getUTCDay()]}, ${BD.dhaka()}।`, w && "আবহাওয়া: " + w, pr && "নামাজ: " + pr, ag && "আজকের প্ল্যান:\n" + ag,
+      ds.open.length ? `পাওনা: মোট ${BD.tk(ds.total)}, বেশি যাদের কাছে: ${ds.open.slice(0, 4).map(o => o.name + " " + BD.tk(o.bal)).join(", ")}` : "",
+      shop && "The Glow Fashion:\n" + String(shop).slice(0, 1500), cap && !/যুক্ত নেই|লগইন|login/i.test(cap) ? "Custom Cap BD:\n" + String(cap).slice(0, 800) : "",
+      fol.length ? "আগের কথা থেকে খোঁজ নেওয়ার মতো: " + fol.join("; ") : "",
+      clNew.length ? `Claude এর ${clNew.length}টা নতুন উত্তর আছে।` : ""].filter(Boolean).join("\n\n");
+  },
+};
+
 function memoryText() {
   const lines = memory.map(m => "- " + m.t).join("\n");
   const prev = lastTalk.slice(-12).map(x => (x.role === "user" ? myName : AGENTS[x.who].name) + ": " + x.text).join("\n");
   const prof = BD.profileText();
   return `এখন বাংলাদেশ সময়: ${BD.dhaka()}।\n\nতোমার বন্ধুর নাম ${myName}। তার সম্পর্কে তোমার খাতায় যা লেখা আছে:\n${lines || "(এখনো কিছু নেই)"}\n\n` +
     (prof ? prof + "\n\n" : "") +
+    ((BD.V.diary || []).length ? `তোমাদের আগের কয়েকটা কলের ডায়েরি (পুরনো থেকে নতুন):\n${diaryLines(6)}\n\n` : "") +
     (prev ? `আগের কলের শেষ কয়েকটা কথা:\n${prev}\n\n` : "") +
     (clNew.length ? `Claude এর ${clNew.length} টা নতুন উত্তর এসেছে, শরিফুল এখনো শোনেনি (claude_answers)।\n\n` : "") +
     (gReady() ? "Google (Gmail ও Drive) এখন যুক্ত আছে।\n\n" : "Google এখন যুক্ত নেই; ইমেইল বা Drive লাগলে শরিফুলকে 🔗 Google বোতাম চাপতে বলবে।\n\n") +
@@ -1000,6 +1262,7 @@ async function call(who, how) {
   if (active === who && conv) return;
   if (active || conv) { pendingSwitch = who; await hangup(); return; }
   busy = true;
+  try { ensureAudio(); } catch {}
   const my = ++seq;
   connecting = true; active = who; mode = null; paintCards();
   setStatus(`<b>${AGENTS[who].name}</b>-কে ডাকছি…`);
@@ -1008,8 +1271,12 @@ async function call(who, how) {
   thisTalk = []; seenIds.clear();
   addLog("s", `${AGENTS[who].name}-এর সাথে কথা শুরু`);
   try {
+    const h = dhakaHour();
+    const briefNow = how !== "switch" && h >= 5 && h < 12 && store.get("briefDay", "") !== dhakaDay();
+    if (briefNow) store.set("briefDay", dhakaDay());
     const c = await GeminiLive.startSession({
       who,
+      greet: briefNow ? "(আজ সকালের প্রথম কল। আগে এক লাইনে সুন্দর করে শুভ সকাল বলো, তারপর morning_brief টুল ডাকো আর সকালের ব্রিফটা বন্ধুর মতো ৫-৮ বাক্যে বলো: আবহাওয়া আর বাতাস, আজকের মিটিং/কাজ, জরুরি পাওনা, দোকানের গতকালের খবর, শেষে আগের কথা থেকে একটা ছোট খোঁজ। তালিকা পড়বে না।)" : "",
       onSpecial: (name) => {
         if (my !== seq) return;
         if (name === "switch_friend") pendingSwitch = who === "maya" ? "rafi" : "maya";
@@ -1034,6 +1301,7 @@ async function call(who, how) {
         ...googleTools,
         ...claudeTools,
         ...lifeTools(who, my),
+        ...smartTools,
       },
       onConnect: () => {
         if (my !== seq) return;
@@ -1096,7 +1364,8 @@ async function hangup() {
 function endedCleanup(force) {
   if (!force && !active && !connecting && !conv) return;
   clearTimeout(idleTimer);
-  if (thisTalk.length) { lastTalk = thisTalk.slice(-12); store.set("lastTalk", lastTalk); thisTalk = []; }
+  camStop(true);
+  if (thisTalk.length) { const full = thisTalk.slice(), w = active || (full[0] && full[0].who); lastTalk = thisTalk.slice(-12); store.set("lastTalk", lastTalk); thisTalk = []; if (w) summarizeCall(w, full).catch(() => {}); }
   if (active) addLog("s", `${AGENTS[active].name}-এর সাথে কথা শেষ`);
   if (active) setStatus(`${AGENTS[active].name}-এর সাথে কথা শেষ। আবার ডাকতে নাম বলো বা ছবিতে ছোঁও।`);
   conv = null; active = null; mode = null; connecting = false; paintCards();
@@ -1116,12 +1385,34 @@ $("#start").addEventListener("click", async () => {
 });
 const autoWho = (() => { const q = new URLSearchParams(location.search).get("call"); return q && AGENTS[q] ? q : null; })();
 if (autoWho) { $("#start h2").textContent = AGENTS[autoWho].name + "-কে ডাকতে একবার ছুঁয়ে দাও"; }
+// auto-start: when the mic is already allowed (installed app opened at computer start), skip the tap screen and listen right away
+(async () => {
+  let st = ""; try { st = (await navigator.permissions.query({ name: "microphone" })).state; } catch {}
+  if (st !== "granted" || $("#start").hidden) return;
+  $("#start").hidden = true;
+  const ctx = ensureAudio();
+  if (ctx.state !== "running") { // voice can't play until the first touch; resume on any touch/key
+    const wake = () => { ensureAudio(); document.removeEventListener("pointerdown", wake, true); document.removeEventListener("keydown", wake, true); };
+    document.addEventListener("pointerdown", wake, true); document.addEventListener("keydown", wake, true);
+  }
+  if (autoWho) call(autoWho, "tap"); else startWake();
+})();
+// keep listening for the name all day: restart after sleep, lost internet or any stop
+setInterval(() => { if (wantWake && SR && !recRunning && !active && !connecting && !conv && !busy) startWake(); }, 15000);
+window.addEventListener("online", () => { if (wantWake && !recRunning && !active && !conv) startWake(); });
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && !active && !connecting && $("#start").hidden) startWake();
 });
 
 // memory sheet
+function renderDiary() {
+  const ul = $("#diary"); if (!ul) return; ul.innerHTML = "";
+  const L = (BD.V.diary || []).slice(-20).reverse();
+  if (!L.length) { ul.innerHTML = '<li><span class="small">এখনো কিছু নেই। একটা কল শেষ হলেই এখানে লেখা আসবে।</span></li>'; return; }
+  for (const e of L) { const li = document.createElement("li"); li.textContent = `${shortTs(e.ts)} · ${AGENTS[e.who] ? AGENTS[e.who].name : ""}: ${e.sum}${e.mood ? " (মন: " + e.mood + ")" : ""}`; ul.appendChild(li); }
+}
 function renderMem() {
+  renderDiary();
   const ul = $("#mem"); ul.innerHTML = "";
   if (!memory.length) { ul.innerHTML = '<li><span class="small">খাতা এখনো খালি</span></li>'; return; }
   memory.forEach((m, i) => {
