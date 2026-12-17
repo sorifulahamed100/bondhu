@@ -6,14 +6,14 @@ const VKEY = "bondhu_vault";
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const now = () => Date.now();
 const LANGS = { en: "ইংরেজি", zh: "চাইনিজ" };
-const empty = () => ({ v: 1, updated: 0, memory: [], life: [], money: [], invest: [], biz: {}, reports: [], tasks: [], contacts: [], lessons: [], photos: [], dues: [], lang: { en: { level: "", next: "" }, zh: { level: "", next: "" } }, reminders: {}, removed: [] });
+const empty = () => ({ v: 1, updated: 0, memory: [], life: [], money: [], invest: [], biz: {}, reports: [], tasks: [], contacts: [], lessons: [], photos: [], dues: [], diary: [], lang: { en: { level: "", next: "" }, zh: { level: "", next: "" } }, reminders: {}, removed: [] });
 
 function load() {
   let v; try { v = JSON.parse(localStorage.getItem(VKEY) || "null"); } catch {}
   v = Object.assign(empty(), v || {});
   // migrate old notebook (bondhu_memory)
   if (!v.memory.length) { try { const old = JSON.parse(localStorage.getItem("bondhu_memory") || "[]"); v.memory = old.map(m => ({ id: uid(), t: m.t, ts: m.ts || now(), by: m.by || "" })); } catch {} }
-  for (const k of ["memory", "life", "money", "invest", "reports", "tasks", "contacts", "lessons", "photos", "dues"]) v[k] = (v[k] || []).map(x => x.id ? x : { ...x, id: uid() });
+  for (const k of ["memory", "life", "money", "invest", "reports", "tasks", "contacts", "lessons", "photos", "dues", "diary"]) v[k] = (v[k] || []).map(x => x.id ? x : { ...x, id: uid() });
   return v;
 }
 let V = load();
@@ -37,7 +37,7 @@ function merge(a, b) {
   const newer = (b.updated || 0) > (a.updated || 0) ? b : a;
   const removed = new Set([...(a.removed || []), ...(b.removed || [])]);
   const out = Object.assign(empty(), newer);
-  for (const k of ["memory", "life", "money", "invest", "reports", "tasks", "contacts", "lessons", "photos", "dues"]) out[k] = mergeArr(a[k], b[k], removed);
+  for (const k of ["memory", "life", "money", "invest", "reports", "tasks", "contacts", "lessons", "photos", "dues", "diary"]) out[k] = mergeArr(a[k], b[k], removed);
   out.biz = {};
   for (const name of new Set([...Object.keys(a.biz || {}), ...Object.keys(b.biz || {})])) {
     const x = (a.biz || {})[name] || {}, y = (b.biz || {})[name] || {};
